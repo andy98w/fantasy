@@ -28,6 +28,7 @@ export function PlayerTable({
   pinning,
   sneaky = false,
   rangeSeason,
+  showRanges = false,
 }: {
   players: Player[];
   teams: Team[];
@@ -42,13 +43,13 @@ export function PlayerTable({
   searchable?: boolean;
   sneaky?: boolean;
   rangeSeason?: number;
+  showRanges?: boolean;
   pinning?: {
     players: Player[];
     onToggle: (id: Player["id"]) => void;
     onClear: () => void;
   };
 }) {
-  const [showRanges, setShowRanges] = useState(false);
   const region = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const pinned = pinning?.players ?? [];
@@ -63,10 +64,6 @@ export function PlayerTable({
     {!!pinned.length && <div className="player-pins-toolbar">
       <span>{pinned.length} pinned <span className="muted">· Kept through filters</span></span>
       <Button variant="quiet" onClick={pinning?.onClear}>Clear pins</Button>
-    </div>}
-    {rangeSeason && <div className="player-range-toolbar">
-      <label className="range-toggle" title="Middle 80% of completed games; at least 8 valid games. Observed variability, not a forecast or confidence interval for the average."><input type="checkbox" checked={showRanges} onChange={e=>setShowRanges(e.target.checked)} />Show stat ranges</label>
-      {showRanges && <span>Typical game · middle 80%</span>}
     </div>}
     <div ref={region}
       className="table-scroll"
@@ -138,13 +135,13 @@ export function PlayerTable({
               {sneaky && <td className="sneaky-score">{sneakyScore(player)?.toFixed(1) ?? "—"}</td>}
               {trends && <td><PowerChange player={player} baselineAt={baselineAt} /></td>}
               {categories.map((category) => (
-                <td key={category}>{stat(player.stats[category], category)}
-                  {showRanges && rangeSeason && (()=>{
+                <td key={category}>
+                  {showRanges && rangeSeason ? (()=>{
                     const result = gameRanges[player.id], range = result?.ranges?.[category];
-                    return <small className="player-stat-range" title={range ? `${range.games} completed games${result?.stale ? " · History may be out of date" : ""}` : result?.error ? "Game history unavailable. Toggle stat ranges to retry." : player.gamesPlayed < 8 || result ? "Needs 8 completed games with this stat" : "Loading game history"}>
-                      {range ? `${formatMetric(category,range.low)}–${formatMetric(category,range.high)}${result?.stale ? "*" : ""}` : player.gamesPlayed < 8 ? "<8 games" : result?.error ? "Unavailable" : result ? "<8 games" : "…"}
-                    </small>;
-                  })()}
+                    return <span className="player-stat-range" title={range ? `25th–75th percentile${result?.stale ? " · History may be out of date" : ""}` : result?.error ? "Game history unavailable. Toggle stat ranges to retry." : player.gamesPlayed < 8 || result ? "Needs 8 completed games with this stat" : "Loading game history"}>
+                      {range ? `${formatMetric(category,range.low)}–${formatMetric(category,range.high)}${result?.stale ? "*" : ""}` : player.gamesPlayed < 8 || result ? "—" : "…"}
+                    </span>;
+                  })() : stat(player.stats[category], category)}
                 </td>
               ))}
               {ownership && <td>

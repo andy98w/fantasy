@@ -30,6 +30,7 @@ export function PlayerFilters({
   onAvailability,
   count,
   onReset,
+  statRanges,
 }: {
   teams: Team[];
   query: string;
@@ -43,6 +44,7 @@ export function PlayerFilters({
   onAvailability: (value: string) => void;
   count: number;
   onReset: () => void;
+  statRanges?: {enabled:boolean;onChange:(enabled:boolean)=>void};
 }) {
   return (
     <Toolbar filters>
@@ -81,6 +83,9 @@ export function PlayerFilters({
           })),
         ]}
       />
+      {statRanges && <label className="range-toggle player-range-toggle" title="Replace averages with 25th–75th percentile game ranges (middle 50%). Observed variability, not a forecast.">
+        <input type="checkbox" checked={statRanges.enabled} onChange={e=>statRanges.onChange(e.target.checked)} />Stat ranges
+      </label>}
       <ResultCount count={count} singular="player" />
       {(query || position !== "all" || nbaTeam !== "all" || availability !== "all") && (
         <Button variant="quiet" onClick={onReset}>

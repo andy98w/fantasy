@@ -10,7 +10,7 @@ const game = (i: number, stats: Record<string, string> = {}): PlayerGame => ({
 });
 test("empirical ranges use completed played games, deduplicate IDs and need eight valid samples",()=>{
  const games=Array.from({length:10},(_,i)=>game(i+1));
- assert.deepEqual(gameRange(games,"PTS"),{low:1.9,high:9.1,median:5.5,games:10});
+ assert.deepEqual(gameRange(games,"PTS"),{low:3.25,high:7.75,median:5.5,games:10});
  assert.equal(gameRange(games.slice(0,7),"PTS"),null);
  assert.equal(gameRange([...games,game(1),game(20,{minutes:"0",points:"99"}),game(30,{points:"—"})],"PTS")?.games,10);
  assert.equal(gameRange(games.map(g=>({...g,game:{...g.game,state:"live"}})),"PTS"),null);

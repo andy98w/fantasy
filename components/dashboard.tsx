@@ -58,6 +58,7 @@ export default function Dashboard({
   const [view, setView] = useState<View>("league");
   const [teamId, setTeamId] = useState<number | null>(null);
   const [query, setQuery] = useState("");
+  const [showStatRanges, setShowStatRanges] = useState(false);
   const [position, setPosition] = useState("all");
   const [nbaTeam, setNbaTeam] = useState("all");
   const [availability, setAvailability] = useState("all");
@@ -341,6 +342,7 @@ export default function Dashboard({
               </div>}
             </div>
             <PlayerFilters
+              statRanges={data.mode === "live" ? { enabled: showStatRanges, onChange: setShowStatRanges } : undefined}
               teams={data.teams}
               query={query}
               onQuery={setQuery}
@@ -364,7 +366,7 @@ export default function Dashboard({
             {playerView === "all" && <PowerMovers players={visiblePlayers} teams={data.teams} baselineAt={data.powerBaselineAt} onSelect={tableProps.onSelect} />}
             {playerView === "sneaky" && !data.players.some(player => player.percentRostered != null) && <p className="inline-notice">ESPN roster percentages are not available yet. They’ll appear after the next player sync.</p>}
             <Panel>
-              <PlayerTable rangeSeason={data.mode === "live" ? data.league.season : undefined} searchable={false} players={visiblePlayers} {...tableProps} ownership sneaky={playerView === "sneaky"} trends={playerView === "all"} baselineAt={data.powerBaselineAt}
+              <PlayerTable showRanges={showStatRanges} rangeSeason={data.mode === "live" ? data.league.season : undefined} searchable={false} players={visiblePlayers} {...tableProps} ownership sneaky={playerView === "sneaky"} trends={playerView === "all"} baselineAt={data.powerBaselineAt}
                 pinning={{ players: pinnedPlayers, onToggle: togglePin, onClear: () => setPinnedIds([]) }} />
             </Panel>
           </>

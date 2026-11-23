@@ -33,6 +33,6 @@
 @media(max-width:1050px) { .chart-workspace { grid-template-columns: minmax(0,1fr); } .chart-inspector { border-left: 0; border-top: 1px solid var(--line); } .chart-player-title { flex-direction: row; align-items: center; } .chart-player-values { grid-template-columns: repeat(4,1fr); } }
 @media(max-width:600px) { .chart-heading, .chart-axes { padding-left: 12px; padding-right: 12px; } .chart-heading h2 { font-size: 22px; } .chart-bottom { padding: 12px; } .chart-player-values { grid-template-columns: repeat(2,1fr); } }
 
-.player-range-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
-.player-range-toolbar > span { color: var(--muted); font-size: 12px; }
-.player-stat-range { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.player-range-toggle { white-space: nowrap; flex-shrink: 0; }
+.player-stat-range { white-space: nowrap; font-variant-numeric: tabular-nums; }

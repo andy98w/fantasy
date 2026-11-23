@@ -34,12 +34,12 @@ export function quantile(sorted: number[], p: number) {
   const i = (sorted.length - 1) * p, low=Math.floor(i), high=Math.ceil(i);
   return sorted[low] + (sorted[high] - sorted[low]) * (i-low);
 }
-/** Empirical central 80% of completed played games, not a confidence interval for a mean. */
+/** Empirical central 50% of completed played games, not a confidence interval for a mean. */
 export function gameRange(games: PlayerGame[], metric: ChartMetric) {
   const seen = new Set<string>();
   const values = games.flatMap(game => {
     if (seen.has(game.game.id)) return []; seen.add(game.game.id);
     const v=gameMetric(game,metric); return v===null?[]:[v];
   }).sort((a,b)=>a-b);
-  return values.length < 8 ? null : {low:quantile(values,.1), high:quantile(values,.9), median:quantile(values,.5), games:values.length};
+  return values.length < 8 ? null : {low:quantile(values,.25), high:quantile(values,.75), median:quantile(values,.5), games:values.length};
 }

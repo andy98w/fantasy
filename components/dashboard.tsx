@@ -8,7 +8,7 @@ import { Navigation, navigation, type View } from "./league/navigation";
 import { MatchupBoard } from "./league/matchup-board";
 import { MatchupGrid } from "./league/matchup-grid";
 import { PlayerTable } from "./league/player-table";
-import { PlayerAnalysis } from "./league/player-analysis";
+import { AnalysisExplorer } from "./league/analysis-explorer";
 import { PlayerDialog } from "./league/player-dialog";
 import { PowerMovers } from "./league/power-movers";
 import { isSneakyPick } from "@/lib/sneaky-picks";
@@ -373,7 +373,7 @@ export default function Dashboard({
           <TradeHub data={data} active={view === "trades"} />
         </div>
         {view === "simulate" && <Simulate players={data.players} onPlayer={player => setSelectedId(player.id)} />}
-        {view === "analysis" && <PlayerAnalysis data={data} today={today} />}
+        {view === "analysis" && <AnalysisExplorer data={data} today={today} />}
         {view === "forecast" && <Forecast data={data} today={today} />}
         {view === "records" && <Records data={data} onTeam={openTeam} />}
         {view === "mcp" && <McpConnect teams={data.teams} />}

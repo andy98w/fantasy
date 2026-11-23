@@ -11,8 +11,8 @@ export async function GET() {
   });
   if (process.env.DATA_MODE !== "live" || !process.env.DATABASE_URL) return reply(false);
   try {
-    const { snapshot } = await loadLeague();
-    if (!snapshot) return reply(false);
+    const { snapshot, stale } = await loadLeague({fresh: true});
+    if (!snapshot || stale) return reply(false);
     await battleStore().ratings(`live:${snapshot.league.id}:${snapshot.league.season}`, "best");
     return reply(true);
   } catch { return reply(false); }

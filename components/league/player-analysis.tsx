@@ -5,6 +5,7 @@ import type { PlayerGames } from "@/lib/player-games";
 import type { GameBoxscore } from "@/lib/game-boxscore";
 import type { ShotReport } from "@/lib/shots";
 import { nbaAbbrev, NBA_TIMEZONE, type TodayData } from "@/lib/nba";
+import { GameRanges } from "./game-ranges";
 import { ShotChart } from "./shot-chart";
 import { PlayerAvatar } from "./avatars";
 import { Select } from "../ui/select";
@@ -12,8 +13,8 @@ import { AnalysisPlayerPicker } from "./analysis-player-picker";
 import { Button, Empty, Panel } from "../ui/primitives";
 
 const dateFormat = new Intl.DateTimeFormat("en-US", {month:"short", day:"numeric", timeZone:NBA_TIMEZONE});
-export function PlayerAnalysis({data,today}:{data:Snapshot;today?:TodayData}) {
-  const [playerId,setPlayerId] = useState(data.players.filter(p=>p.gamesPlayed>0).sort((a,b)=>(a.rank??9999)-(b.rank??9999))[0]?.id);
+export function PlayerAnalysis({data,today,initialPlayerId}:{data:Snapshot;today?:TodayData;initialPlayerId?:number}) {
+  const [playerId,setPlayerId] = useState(initialPlayerId ?? data.players.filter(p=>p.gamesPlayed>0).sort((a,b)=>(a.rank??9999)-(b.rank??9999))[0]?.id);
   const player = data.players.find(p=>p.id===playerId);
   return player ? <PlayerAnalysisGames key={`${player.id}:${data.league.season}`} player={player} season={data.league.season} today={data.mode === "live" ? today : undefined}
     picker={<AnalysisPlayerPicker players={data.players} value={playerId} onChange={setPlayerId} />} /> : <Empty>No players available.</Empty>;
@@ -83,6 +84,7 @@ function PlayerAnalysisGames({player,season,today,picker}:{player:Player;season:
     <div className="analysis-player"><PlayerAvatar player={player} large /><div><h2>{player.name}</h2><p>{seasonView?`Season per game · ${player.gamesPlayed} games`:selectedGame?`${dates[selectedGame.id]} · ${selectedGame.away.abbrev} at ${selectedGame.home.abbrev}`:"Recent game"}</p></div></div>
     <div className="analysis-stats">{pairs.map(([label,key])=><span key={key}>{label}<strong>{seasonView?(player.stats[label]===null||player.stats[label]===undefined?"—":label.includes("%") ? `${(player.stats[label] * 100).toFixed(1)}%` : Number(player.stats[label].toFixed(1))):boxPlayer?.didNotPlay?"—":boxPlayer?.stats[key]??"—"}</strong></span>)}</div>
 
+    <GameRanges log={log} error={logError} />
     {logError&&<p className="analysis-progress" role="status">Game history unavailable. <Button variant="quiet" onClick={()=>setRetry(n=>n+1)}>Retry</Button></p>}
     {!log&&!logError&&<Empty>Loading games…</Empty>}
     {log?.stale&&<p className="analysis-progress">Game list may be out of date.</p>}

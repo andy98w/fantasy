@@ -1,7 +1,7 @@
 import type { Player } from "./schema";
 import type { PlayerGame } from "./player-games";
 
-export const CHART_METRICS = ["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "FG%", "FT%", "MIN", "Power", "% rostered"] as const;
+export const CHART_METRICS = ["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "FGM", "FGA", "FTM", "FTA", "FG%", "FT%", "MIN", "Power", "% rostered"] as const;
 export type ChartMetric = typeof CHART_METRICS[number];
 export function metricValue(player: Player, metric: ChartMetric): number | null {
   const n = metric === "Power" ? player.power : metric === "% rostered" ? player.percentRostered : player.stats[metric];
@@ -23,12 +23,12 @@ export function gameMetric(game: PlayerGame, metric: ChartMetric): number | null
     const parts = minutes.split(":").map(Number); return parts[0] + (parts[1] ?? 0) / 60;
   }
   if (keys[metric]) return parseNumber(game.stats[keys[metric]]);
-  const key = metric === "3PM" ? "threePointFieldGoalsMade-threePointFieldGoalsAttempted" : metric === "FG%" ? "fieldGoalsMade-fieldGoalsAttempted" : metric === "FT%" ? "freeThrowsMade-freeThrowsAttempted" : "";
+  const key = metric === "3PM" ? "threePointFieldGoalsMade-threePointFieldGoalsAttempted" : ["FG%","FGM","FGA"].includes(metric) ? "fieldGoalsMade-fieldGoalsAttempted" : ["FT%","FTM","FTA"].includes(metric) ? "freeThrowsMade-freeThrowsAttempted" : "";
   const pair = game.stats[key]?.match(/^(\d+)\s*[-/]\s*(\d+)$/);
   if (!pair) return null;
   const made=Number(pair[1]), attempted=Number(pair[2]);
   if (made > attempted) return null;
-  return metric === "3PM" ? made : attempted > 0 ? made / attempted : null;
+  return ["3PM","FGM","FTM"].includes(metric) ? made : ["FGA","FTA"].includes(metric) ? attempted : attempted > 0 ? made / attempted : null;
 }
 export function quantile(sorted: number[], p: number) {
   const i = (sorted.length - 1) * p, low=Math.floor(i), high=Math.ceil(i);

@@ -1,6 +1,8 @@
 "use client";
+import { useTableGameRanges } from "./use-table-game-ranges";
+import { formatMetric } from "@/lib/player-distribution";
 import { StickyTable } from "../ui/sticky-table";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { matchesSearch } from "@/lib/table";
 import { SortableHeader, TableToolbar } from "../ui/table-controls";
 import { CATEGORIES, type Player, type Team } from "@/lib/schema";
@@ -25,6 +27,7 @@ export function PlayerTable({
   searchable = true,
   pinning,
   sneaky = false,
+  rangeSeason,
 }: {
   players: Player[];
   teams: Team[];
@@ -38,18 +41,22 @@ export function PlayerTable({
   baselineAt?: string | null;
   searchable?: boolean;
   sneaky?: boolean;
+  rangeSeason?: number;
   pinning?: {
     players: Player[];
     onToggle: (id: Player["id"]) => void;
     onClear: () => void;
   };
 }) {
+  const [showRanges, setShowRanges] = useState(false);
+  const region = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const pinned = pinning?.players ?? [];
   const pinnedIds = new Set(pinned.map(player => player.id));
   const visible = players.filter(player => !pinnedIds.has(player.id) && (!searchable || matchesSearch(`${player.name} ${player.nbaTeam} ${player.position} ${statusText(player.status)}`, query)));
   const rows = [...pinned, ...visible];
-  const categories = compact ? ["PTS", "REB", "AST"] : CATEGORIES;
+  const gameRanges = useTableGameRanges(region, showRanges, rangeSeason, rows.map(p=>p.id).join(","));
+  const categories: readonly (typeof CATEGORIES[number])[] = compact ? ["PTS", "REB", "AST"] : CATEGORIES;
   return (
     <>
     {searchable && <TableToolbar label="Search roster" query={query} onQuery={setQuery} />}
@@ -57,7 +64,11 @@ export function PlayerTable({
       <span>{pinned.length} pinned <span className="muted">· Kept through filters</span></span>
       <Button variant="quiet" onClick={pinning?.onClear}>Clear pins</Button>
     </div>}
-    <div
+    {rangeSeason && <div className="player-range-toolbar">
+      <label className="range-toggle" title="Middle 80% of completed games; at least 8 valid games. Observed variability, not a forecast or confidence interval for the average."><input type="checkbox" checked={showRanges} onChange={e=>setShowRanges(e.target.checked)} />Show stat ranges</label>
+      {showRanges && <span>Typical game · middle 80%</span>}
+    </div>}
+    <div ref={region}
       className="table-scroll"
       tabIndex={0}
       role="region"
@@ -79,7 +90,7 @@ export function PlayerTable({
             {!!pinned.length && index === pinned.length && <tr className="player-pins-divider">
               <th colSpan={5 + categories.length + Number(trends) + Number(ownership) + Number(sneaky)}>Search results</th>
             </tr>}
-            <tr className={pinnedIds.has(player.id) ? "player-pinned" : undefined}>
+            <tr data-range-player={player.gamesPlayed >= 8 ? player.id : undefined} className={pinnedIds.has(player.id) ? "player-pinned" : undefined}>
               <td className="identity-col">
                 <div className="player-row-identity">
                 {pinning && <button type="button" className="player-pin"
@@ -127,7 +138,14 @@ export function PlayerTable({
               {sneaky && <td className="sneaky-score">{sneakyScore(player)?.toFixed(1) ?? "—"}</td>}
               {trends && <td><PowerChange player={player} baselineAt={baselineAt} /></td>}
               {categories.map((category) => (
-                <td key={category}>{stat(player.stats[category], category)}</td>
+                <td key={category}>{stat(player.stats[category], category)}
+                  {showRanges && rangeSeason && (()=>{
+                    const result = gameRanges[player.id], range = result?.ranges?.[category];
+                    return <small className="player-stat-range" title={range ? `${range.games} completed games${result?.stale ? " · History may be out of date" : ""}` : result?.error ? "Game history unavailable. Toggle stat ranges to retry." : player.gamesPlayed < 8 || result ? "Needs 8 completed games with this stat" : "Loading game history"}>
+                      {range ? `${formatMetric(category,range.low)}–${formatMetric(category,range.high)}${result?.stale ? "*" : ""}` : player.gamesPlayed < 8 ? "<8 games" : result?.error ? "Unavailable" : result ? "<8 games" : "…"}
+                    </small>;
+                  })()}
+                </td>
               ))}
               {ownership && <td>
                 <span className={player.teamId === null ? "available-label" : "muted"}>

@@ -23,6 +23,11 @@ test("shooting ranges exclude zero attempts and missing data, preserve real zero
  assert.equal(gameMetric(game(1,{"threePointFieldGoalsMade-threePointFieldGoalsAttempted":"0-0"}),"3PM"),0);
  assert.equal(gameMetric(game(1,{minutes:"30:30"}),"MIN"),30.5);
  assert.equal(gameMetric(game(1),"Power"),null);
+ assert.equal(gameMetric(game(1,{"fieldGoalsMade-fieldGoalsAttempted":"5-10"}),"FGA"),10);
+ assert.equal(gameMetric(game(1,{"fieldGoalsMade-fieldGoalsAttempted":"5-10"}),"FGM"),5);
+ assert.equal(gameMetric(game(1,{"freeThrowsMade-freeThrowsAttempted":"0-0"}),"FTA"),0);
+ assert.equal(gameMetric(game(1,{"freeThrowsMade-freeThrowsAttempted":"2-4"}),"FTM"),2);
+ assert.equal(gameMetric(game(1),"FGA"),null);
 });
 test("chart values preserve zeros and never substitute unknowns",()=>{
  const p={stats:{PTS:0,AST:null},power:null,percentRostered:0} as unknown as Player;

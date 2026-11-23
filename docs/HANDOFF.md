@@ -541,3 +541,9 @@ Analysis has Players and League charts subtabs. Charts use season-per-game value
 Optional Show game ranges controls start off in both views. These are empirical 10th–90th percentile ranges of completed played games from the current season, not confidence intervals or calibrated forecasts. Eight valid games per metric are required; DNP/live/missing values and zero-attempt shooting percentages are excluded. The chart fetches history only for the selected player when enabled and draws horizontal/vertical whiskers. Power and rostered percentage have no per-game range. No new chart dependency. Next.js patched to 16.4.6 after the build flagged advisories in 16.4.3.
 
 Validation: 243 app tests, TypeScript, production build and standalone smoke; fault-injection checks cover coalescing, outage/invalid import retention, bounded retry/expiry, payload reuse and recovery. Local browser checks covered desktop/390px layout, chart selection, presets, ranges, live history and player drill-down. Check exact-commit CI and Railway deployment before claiming release.
+
+## November 22 — table stat ranges and shooting volume
+
+User clarified that variability belongs in the main Players table. Analysis range controls and detail panels were removed. Players and Sneaky picks now have an off-by-default Show stat ranges checkbox; empirical middle-80% ranges appear beneath each category average. Eight valid completed games are required. Short histories, unavailable logs and stale data are identified; these are observed variation, not confidence intervals or forecasts. An IntersectionObserver loads only nearby rows, with three concurrent requests, abort-on-disable/unmount, and five-minute browser caching. Filters, sorting and pins retain normal behavior.
+
+FGM, FGA, FTM and FTA are available on either chart axis. Season 3PA is not imported, so it is not fabricated from shooting percentages.

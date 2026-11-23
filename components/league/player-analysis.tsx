@@ -5,7 +5,6 @@ import type { PlayerGames } from "@/lib/player-games";
 import type { GameBoxscore } from "@/lib/game-boxscore";
 import type { ShotReport } from "@/lib/shots";
 import { nbaAbbrev, NBA_TIMEZONE, type TodayData } from "@/lib/nba";
-import { GameRanges } from "./game-ranges";
 import { ShotChart } from "./shot-chart";
 import { PlayerAvatar } from "./avatars";
 import { Select } from "../ui/select";
@@ -84,7 +83,6 @@ function PlayerAnalysisGames({player,season,today,picker}:{player:Player;season:
     <div className="analysis-player"><PlayerAvatar player={player} large /><div><h2>{player.name}</h2><p>{seasonView?`Season per game · ${player.gamesPlayed} games`:selectedGame?`${dates[selectedGame.id]} · ${selectedGame.away.abbrev} at ${selectedGame.home.abbrev}`:"Recent game"}</p></div></div>
     <div className="analysis-stats">{pairs.map(([label,key])=><span key={key}>{label}<strong>{seasonView?(player.stats[label]===null||player.stats[label]===undefined?"—":label.includes("%") ? `${(player.stats[label] * 100).toFixed(1)}%` : Number(player.stats[label].toFixed(1))):boxPlayer?.didNotPlay?"—":boxPlayer?.stats[key]??"—"}</strong></span>)}</div>
 
-    <GameRanges log={log} error={logError} />
     {logError&&<p className="analysis-progress" role="status">Game history unavailable. <Button variant="quiet" onClick={()=>setRetry(n=>n+1)}>Retry</Button></p>}
     {!log&&!logError&&<Empty>Loading games…</Empty>}
     {log?.stale&&<p className="analysis-progress">Game list may be out of date.</p>}

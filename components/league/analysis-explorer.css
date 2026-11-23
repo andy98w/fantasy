@@ -17,7 +17,6 @@
 .scatter-player { cursor: pointer; outline: none; }
 .scatter-ring { stroke: var(--teal); stroke-width: 1.5; }
 .scatter-player.selected .scatter-ring, .scatter-player:focus .scatter-ring { stroke: var(--gold); stroke-width: 3; }
-.scatter-range { stroke: var(--gold); stroke-width: 2; opacity: .8; fill: none; pointer-events: none; }
 .chart-bottom { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 24px; }
 .range-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--text); }
 .range-toggle input { accent-color: var(--gold); width: 16px; height: 16px; }
@@ -31,15 +30,9 @@
 .chart-player-values dt { color: var(--muted); font-size: 12px; }
 .chart-player-values dd { margin: 3px 0 0; font-size: 24px; }
 .chart-prompt { margin-top: 36px; }
-.chart-range-detail { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 20px; }
-.chart-range-detail h3 { font-size: 15px; margin-bottom: 8px; }
-.chart-range-detail p { margin: 8px 0; font-size: 13px; }
-.chart-range-detail small { color: var(--muted); display: block; margin-top: 14px; }
-.game-ranges { padding: 0 24px 20px; }
-.game-ranges .chart-note { margin: 12px 0; }
-.range-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 16px; padding: 16px; background: var(--surface-deep); border-left: 2px solid var(--gold); }
-.range-grid > div { display: grid; gap: 4px; }
-.range-grid span, .range-grid small { color: var(--muted); font-size: 12px; }
-.range-grid strong { font-size: 16px; font-weight: 500; }
 @media(max-width:1050px) { .chart-workspace { grid-template-columns: minmax(0,1fr); } .chart-inspector { border-left: 0; border-top: 1px solid var(--line); } .chart-player-title { flex-direction: row; align-items: center; } .chart-player-values { grid-template-columns: repeat(4,1fr); } }
-@media(max-width:600px) { .chart-heading, .chart-axes { padding-left: 12px; padding-right: 12px; } .chart-heading h2 { font-size: 22px; } .chart-bottom { padding: 12px; } .chart-player-values { grid-template-columns: repeat(2,1fr); } .range-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .game-ranges { padding: 0 16px 16px; } }
+@media(max-width:600px) { .chart-heading, .chart-axes { padding-left: 12px; padding-right: 12px; } .chart-heading h2 { font-size: 22px; } .chart-bottom { padding: 12px; } .chart-player-values { grid-template-columns: repeat(2,1fr); } }
+
+.player-range-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.player-range-toolbar > span { color: var(--muted); font-size: 12px; }
+.player-stat-range { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }

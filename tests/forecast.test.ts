@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { snapshotSchema, type Player, type ForecastSchedule } from "../lib/schema";
-import { dailyLineup, projectTeam, scheduledOpponent, forecastScore, tradeProduction, projectionSummary } from "../lib/forecast";
+import { dailyLineup, projectTeam, previewRosterForecast, scheduledOpponent, forecastScore, tradeProduction, projectionSummary } from "../lib/forecast";
 import { Forecast } from "../components/league/forecast";
 import { normalizeScoreboard, type TodayData } from "../lib/nba";
 import demo from "../lib/demo.json";
@@ -313,4 +313,52 @@ test("dated IR and bench placements never inherit the new owner's active slot", 
     assert.equal(result.days[0].lockedSlots,0);
     assert.ok(!result.players.some(row=>row.player.id===1));
   }
+});
+
+
+test("explicit IR selections leave unselected players inactive and respect free roster space", () => {
+  const data = snapshot([player(1), player(2, {slot:"IR", status:"OUT"}), player(3, {slot:"IR", status:"ACTIVE"})]);
+  data.league.rosterSlots = {PG:1, BE:1, IR:2};
+  const baseline = previewRosterForecast(data, 1, schedule.windows[1], now, undefined, {scenario:"if_available", activatedPlayerIds:[]});
+  assert.equal(baseline.projection.issue, null);
+  assert.equal(baseline.projection.side.stats.PTS, 40);
+  assert.deepEqual(baseline.projection.activationPlayerIds, []);
+  const selected = previewRosterForecast(data, 1, schedule.windows[1], now, undefined, {scenario:"if_available", activatedPlayerIds:[2,999]});
+  assert.equal(selected.pendingSlots, 0);
+  assert.equal(selected.projection.side.stats.PTS, 80);
+  assert.deepEqual(selected.projection.activationPlayerIds, [2]);
+  assert.ok(selected.projection.exclusions.some(p => p.playerId === 3 && /not selected/.test(p.reason)));
+  const conservative = previewRosterForecast(data, 1, schedule.windows[1], now, undefined, {scenario:"conservative", activatedPlayerIds:[2]});
+  assert.equal(conservative.projection.side.stats.PTS, 40);
+});
+
+test("pending IR changes retain the unmodified roster forecast until all space is available", () => {
+  const data = snapshot([player(1), player(2,{slot:"BE"}), player(3,{slot:"IR",status:"OUT"}), player(4,{slot:"IR",status:"OUT"})]);
+  data.league.rosterSlots = {PG:1, BE:1, IR:2};
+  const original = JSON.stringify(data);
+  const options = {scenario:"if_available" as const, activatedPlayerIds:[3,4], omittedPlayerIds:[2]};
+  const pending = previewRosterForecast(data,1,schedule.windows[1],now,undefined,options);
+  assert.equal(pending.pendingSlots,1);
+  assert.equal(pending.projection.issue,null);
+  assert.equal(pending.projection.side.stats.PTS,80);
+  assert.deepEqual(pending.projection.players.map(p=>p.player.id).sort(),[1,2]);
+  assert.deepEqual(pending.projection.rosterExclusions,[]);
+  assert.deepEqual(pending.projection.activationPlayerIds,[]);
+  assert.ok(forecastScore(pending.projection,pending.projection));
+  const ready = previewRosterForecast(data,1,schedule.windows[1],now,undefined,{...options,omittedPlayerIds:[1,2]});
+  assert.equal(ready.pendingSlots,0);
+  assert.deepEqual(ready.projection.activationPlayerIds,[3,4]);
+  assert.deepEqual(ready.projection.players.map(p=>p.player.id).sort(),[3,4]);
+  assert.equal(JSON.stringify(data),original);
+});
+
+test("IR preview keeps data errors visible, including in a capacity fallback", () => {
+  const data = snapshot([player(1,{gamesPlayed:0,stats:{}}),player(2,{slot:"IR"})]);
+  data.league.rosterSlots = {PG:1,IR:1};
+  const result = previewRosterForecast(data,1,schedule.windows[1],now,undefined,{scenario:"if_available",activatedPlayerIds:[2]});
+  assert.equal(result.pendingSlots,1);
+  assert.match(result.projection.issue!,/Missing season stats/);
+  assert.deepEqual(result.projection.side.stats,{});
+  const unavailable = previewRosterForecast({...data,forecastSchedule:null},1,schedule.windows[1],now,undefined,{scenario:"if_available",activatedPlayerIds:[]});
+  assert.match(unavailable.projection.issue!,/Schedule unavailable/);
 });

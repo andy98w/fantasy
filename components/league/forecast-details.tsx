@@ -65,7 +65,7 @@ export function ForecastDetails({ data, teams, projections, remaining }: {
       <details className="forecast-method"><summary>How this forecast is calculated</summary>
         <div className="forecast-method-grid">
           <section><h4>Production</h4><p>Balanced per-game outlook × playable games. Current stats blend with the previous season; minutes follow the current role and shooting weights use attempts. Without usable history, only current stats are used.</p><p>Daily lineups fill legal slots, then favor outlook value. Historical validation is limited; role changes need review.</p></section>
-          <section><h4>Availability</h4><p>Conservative excludes IR and all non-active statuses, including day-to-day and unknown.</p><p>If available includes uncertain players; OUT, suspended and IR players return after today. IR needs roster space; no drops are assumed. This scenario does not predict a return date.</p></section>
+          <section><h4>Availability</h4><p>Conservative excludes IR and all non-active statuses, including day-to-day and unknown.</p><p>If available includes uncertain players; OUT and suspended players return after today. Only selected IR returns are included, once roster space is available. Today’s started lineups stay locked. This scenario does not predict a return date.</p></section>
           <section><h4>Scoring</h4>{remaining && <p>Scored totals plus remaining games. Started players keep their slots; live production uses time remaining.</p>}<p>FG% and FT% use total makes and attempts. Close means within 5% for counting stats or 1.5 percentage points for shooting.</p><p>A projection, not a win probability.</p></section>
         </div>
       </details>

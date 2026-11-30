@@ -547,3 +547,12 @@ Validation: 243 app tests, TypeScript, production build and standalone smoke; fa
 User clarified that variability belongs in the main Players table. Analysis range controls and detail panels were removed. Players and Sneaky picks now have an off-by-default Stat ranges checkbox immediately after All positions; empirical 25th–75th percentile ranges (middle 50%) replace category averages. No game-count labels or extra range panels. Eight valid completed games are required. Short histories, unavailable logs and stale data are identified; these are observed variation, not confidence intervals or forecasts. An IntersectionObserver loads only nearby rows, with three concurrent requests, abort-on-disable/unmount, and five-minute browser caching. Filters, sorting and pins retain normal behavior.
 
 FGM, FGA, FTM and FTA are available on either chart axis. Season 3PA is not imported, so it is not fabricated from shooting percentages.
+
+
+## November 29 — selectable IR returns in Forecast
+
+The Forecast page's conditional availability option now starts with no IR activations. Expand **IR returns** to activate individual players for either team. Non-IR conditional availability is unchanged. Exclusion controls appear only when selected returns need capacity (and stay visible to undo chosen exclusions). Removing a team's last selected IR return clears its exclusions; changing teams or forecast horizon clears both selections.
+
+`projectTeam` accepts optional `activatedPlayerIds`: an explicit list activates only selected IR players, while omission retains existing all-return MCP/trade behavior. `previewRosterForecast` keeps capacity-blocked draft changes separate from displayed results: it recomputes the affected team's unchanged roster, without IR returns or draft exclusions, and the UI labels it as pending. It never auto-drops players or publishes over-capacity totals. Missing schedules/stats/live data remain explicit errors. Dated started lineups and credited totals remain protected.
+
+Validation: 246 tests passed, including explicit activation, numeric capacity, partial-exclusion fallback, unrelated data errors, and existing locked-lineup regressions. Production build and standalone smoke passed. Local browser fixture verified default-off selections, capacity fallback with numeric category totals retained, exclusion applying the return, and deselecting clearing exclusions. Fixture is temporary and not committed.

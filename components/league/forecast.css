@@ -67,3 +67,8 @@
   .forecast-team-heading, .forecast-team-section { padding: 14px; }
   .forecast-team-heading { flex-wrap: wrap; }
 }
+
+.forecast-pending { display: block; max-width: 44ch; margin: 8px auto 0; color: var(--gold); font-size: 12px; line-height: 1.6; }
+.forecast-details .forecast-quiet { margin-bottom: 16px; }
+.forecast-roster-space { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.forecast-roster-space h4 { margin: 0 0 8px; color: var(--gold); font-size: 13px; }

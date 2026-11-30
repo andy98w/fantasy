@@ -6,7 +6,7 @@ import { availabilityReason, isUncertain, type AvailabilityScenario } from "./av
 
 const COUNTS = ["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "FGM", "FGA", "FTM", "FTA"] as const;
 export type AvailabilityAssumption = { playerId: number; name: string; status: string; slot: string | null; reason: string };
-export type ProjectionOptions = { scenario?: AvailabilityScenario; omittedPlayerIds?: number[]; outlook?: OutlookContext };
+export type ProjectionOptions = { scenario?: AvailabilityScenario; omittedPlayerIds?: number[]; activatedPlayerIds?: number[]; outlook?: OutlookContext };
 export type ForecastWindow = ForecastSchedule["windows"][number];
 export type Projection = {
   scenario: AvailabilityScenario;
@@ -71,6 +71,9 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
   const canPlay = (p: Player, day: string) => {
     if (p.slot !== "IR" && p.status === "ACTIVE") return true;
     if (scenario === "conservative") return false;
+    // An explicit selection leaves every other IR player inactive. Undefined
+    // preserves the all-return scenario used by existing MCP/trade callers.
+    if (p.slot === "IR" && options.activatedPlayerIds && !options.activatedPlayerIds.includes(p.id)) return false;
     // A hypothetical return never overrides today's OUT status or IR placement.
     return day > date || (p.slot !== "IR" && isUncertain(p));
   };
@@ -155,7 +158,7 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
       const available = canPlay(player, day);
       if (!available) {
         if (!excluded.some(p => p.id === player.id)) excluded.push(player);
-        result.exclusions.push({ playerId: player.id, date: day, reason: availabilityReason(player) });
+        result.exclusions.push({ playerId: player.id, date: day, reason: player.slot === "IR" && options.activatedPlayerIds && !options.activatedPlayerIds.includes(player.id) ? "IR: not selected for activation" : availabilityReason(player) });
       }
       if (player.slot === "IR" && !available) continue;
       const live = day === date ? today?.games.find(g => g.id === game.id) : undefined;
@@ -191,6 +194,19 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
     totals[c] = Math.round(totals[c]! * (c.includes("%") ? 1000 : 10)) / (c.includes("%") ? 1000 : 10);
   result.side.stats = totals;
   return result;
+}
+
+/** A draft that exceeds IR capacity must not erase the usable roster forecast.
+ * Keep its required space separate so the UI can clearly label the fallback.
+ * Missing data and other projection failures remain failures.
+ */
+export function previewRosterForecast(data: Snapshot, teamId: number, window: ForecastWindow, now: number, today: TodayData | undefined, options: ProjectionOptions & { activatedPlayerIds: number[] }) {
+  const requested = projectTeam(data, teamId, window, now, today, options);
+  const pendingSlots = requested.activationSlotsNeeded;
+  const projection = pendingSlots > 0
+    ? projectTeam(data, teamId, window, now, today, { ...options, activatedPlayerIds: [], omittedPlayerIds: [] })
+    : requested;
+  return { projection, pendingSlots };
 }
 
 export function forecastScore(home: Projection, away: Projection) {

@@ -19,6 +19,12 @@ CREATE TABLE IF NOT EXISTS battle_votes (
   left_id TEXT NOT NULL, right_id TEXT NOT NULL, winner_id TEXT NOT NULL,
   result TEXT NOT NULL, created_at TEXT NOT NULL,
   PRIMARY KEY (scope, request_id)
+);
+CREATE TABLE IF NOT EXISTS battle_performance (
+ scope TEXT NOT NULL, entry_id TEXT NOT NULL, week_end TEXT NOT NULL,
+ delta DOUBLE PRECISION NOT NULL, target DOUBLE PRECISION NOT NULL,
+ evidence TEXT NOT NULL, created_at TEXT NOT NULL,
+ PRIMARY KEY(scope,entry_id,week_end)
 );`;
 type StoredVote = { mode: string; left_id: string; right_id: string; winner_id: string; result: string };
 function replay(row: StoredVote, vote: BattleVote): VoteResult {
@@ -40,7 +46,9 @@ export class LocalBattleStore {
   }
   close() { this.db.close(); }
   ratings(scope: string, mode: BattleMode): BattleRating[] {
-    return this.db.prepare('SELECT entry_id AS "entryId", rating, votes, wins FROM battle_ratings WHERE scope=? AND mode=?')
+    return this.db.prepare(`SELECT r.entry_id AS "entryId", rating, votes, wins,
+      (SELECT count(*) FROM battle_performance p WHERE p.scope=r.scope AND p.entry_id=r.entry_id) AS "performanceWeeks"
+      FROM battle_ratings r WHERE scope=? AND mode=?`)
       .all(scope, mode) as unknown as BattleRating[];
   }
   vote(scope: string, vote: BattleVote): VoteResult {
@@ -69,7 +77,9 @@ export class PostgresBattleStore {
   }
   async ratings(scope: string, mode: BattleMode): Promise<BattleRating[]> {
     await this.ready();
-    return (await this.pool.query('SELECT entry_id AS "entryId", rating, votes, wins FROM battle_ratings WHERE scope=$1 AND mode=$2', [scope, mode])).rows;
+    return (await this.pool.query(`SELECT r.entry_id AS "entryId", rating, votes, wins,
+      (SELECT count(*) FROM battle_performance p WHERE p.scope=r.scope AND p.entry_id=r.entry_id) AS "performanceWeeks"
+      FROM battle_ratings r WHERE scope=$1 AND mode=$2`, [scope, mode])).rows;
   }
   async vote(scope: string, vote: BattleVote): Promise<VoteResult> {
     await this.ready();

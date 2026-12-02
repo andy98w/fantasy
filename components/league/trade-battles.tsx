@@ -131,7 +131,7 @@ export function TradeBattles({ data, active }: { data: Snapshot; active: boolean
   const [rankTeam, setRankTeam] = useState("all");
   const control = useTableControls(rankEntries(entries, ratings).filter(row => rankTeam === "all" || String(row.entry.teamId) === rankTeam), {
     search: row => `${data.teams.find(t => t.id === row.entry.teamId)?.name ?? ""} ${date(row.entry.completedAt)} ${[...row.entry.received, ...row.entry.sent].map(id => data.players.find(p => p.id === id)?.name ?? "").join(" ")}`,
-    value: (row, key) => key === "deal" ? data.teams.find(t => t.id === row.entry.teamId)?.name : key === "rating" ? row.votes ? row.rating : null : key === "rank" ? row.rank : row.votes,
+    value: (row, key) => key === "deal" ? data.teams.find(t => t.id === row.entry.teamId)?.name : key === "rating" ? row.rank !== null ? row.rating : null : key === "rank" ? row.rank : row.votes,
   });
   const contenders = pair?.map(id => entries.find(e => e.id === id));
   return <div className="trade-battles">
@@ -154,10 +154,10 @@ export function TradeBattles({ data, active }: { data: Snapshot; active: boolean
         <TeamSelect label="Filter trade rankings team" teams={data.teams} value={rankTeam} onChange={setRankTeam} allLabel="All teams" />
       </TableToolbar>
       {rankError ? <div className="battle-error" role="status">{rankError} <Button variant="quiet" onClick={() => setRefresh(n => n + 1)}>Retry</Button></div> : !ready ? <Empty>Loading rankings…</Empty> : !entries.length ? <Empty>No completed trades yet.</Empty> : <div className="battle-ranking-scroll"><StickyTable className="battle-rankings">
-        <thead><tr>{[["rank", "Rank"], ["deal", "Deal"], ["rating", "MMR"], ["votes", "Votes"]].map(([key, label]) => <SortableHeader key={key} column={key} sort={control.sort} onSort={control.onSort} descending={!["rank", "deal"].includes(key)}>{label}</SortableHeader>)}</tr></thead>
+        <thead><tr>{[["rank", "Rank"], ["deal", "Deal"], ["rating", "MMR"], ["votes", "Votes"]].map(([key, label]) => <SortableHeader key={key} column={key} sort={control.sort} onSort={control.onSort} descending={!["rank", "deal"].includes(key)} title={key === "rating" ? "Votes plus weekly post-trade performance adjustments" : undefined}>{label}</SortableHeader>)}</tr></thead>
         <AnimatedRows revision={JSON.stringify(ratings)}>{control.rows.map(row => {
           const team = data.teams.find(t => t.id === row.entry.teamId);
-          return <tr key={row.entry.id} data-motion-key={row.entry.id}><td>{row.rank === null ? "—" : `#${row.rank}`}</td><td><details><summary>{team && <TeamAvatar team={team} />}<span>{team?.name ?? `Team ${row.entry.teamId}`}<small>{date(row.entry.completedAt)}</small></span></summary><div className="ranked-deal"><TradeSide entry={row.entry} data={data} /></div></details></td><td><MotionNumber>{row.votes ? Math.round(row.rating).toLocaleString("en-US") : "—"}</MotionNumber></td><td><MotionNumber>{row.votes}</MotionNumber></td></tr>;
+          return <tr key={row.entry.id} data-motion-key={row.entry.id}><td>{row.rank === null ? "—" : `#${row.rank}`}</td><td><details><summary>{team && <TeamAvatar team={team} />}<span>{team?.name ?? `Team ${row.entry.teamId}`}<small>{date(row.entry.completedAt)}</small></span></summary><div className="ranked-deal"><TradeSide entry={row.entry} data={data} /></div></details></td><td><MotionNumber>{row.rank !== null ? Math.round(row.rating).toLocaleString("en-US") : "—"}</MotionNumber></td><td><MotionNumber>{row.votes}</MotionNumber></td></tr>;
         })}{!control.rows.length && <TableEmpty columns={4} />}</AnimatedRows>
       </StickyTable></div>}
     </Panel>

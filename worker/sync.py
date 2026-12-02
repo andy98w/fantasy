@@ -23,6 +23,7 @@ from .power_history import add_power_history
 from .retention import retention_days, prune_snapshots
 from .daily_calibration import load_calibration
 from .recap import load_recap_rosters
+from .battle_performance import update_performance
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -129,6 +130,12 @@ def run(args):
                 atomic_json(path,snapshot)
                 atomic_json(path.parent/'sync-status.json',{'succeeded':True,'message':message,'finishedAt':datetime.now(timezone.utc).isoformat()})
             print(message)
+            if connection and not args.news_only:
+                try:
+                    update_performance(connection, snapshot)
+                except Exception:
+                    # Optional ratings must never undo a healthy league import.
+                    print('Trade performance review deferred; retrying on the next sync.', file=sys.stderr)
         except Exception as error:
             message=str(error) if isinstance(error,SyncError) else 'Sync failed during validation or storage. Last successful snapshot was preserved.'
             if connection:

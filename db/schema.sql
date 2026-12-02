@@ -45,3 +45,10 @@ CREATE TABLE IF NOT EXISTS auction_listings (
   note TEXT NOT NULL, active INTEGER NOT NULL, version INTEGER NOT NULL,
   updated_at TEXT NOT NULL, PRIMARY KEY (scope, player_id)
 );
+
+CREATE TABLE IF NOT EXISTS battle_performance (
+ scope TEXT NOT NULL, entry_id TEXT NOT NULL, week_end TEXT NOT NULL,
+ delta DOUBLE PRECISION NOT NULL, target DOUBLE PRECISION NOT NULL,
+ evidence TEXT NOT NULL, created_at TEXT NOT NULL,
+ PRIMARY KEY(scope,entry_id,week_end)
+);

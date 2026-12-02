@@ -122,3 +122,15 @@ test("recently shown trades get a soft cooldown and missing ratings start at zer
   const defaults = chooseBattle(pool, { ratings: pool.map(entry => ({ entryId: entry.id, rating: 1000, votes: 0, wins: 0 })), random: seededRandom(24) });
   assert.deepEqual(unrated, defaults);
 });
+
+test("performance-reviewed deals rank alongside voted deals without fake votes", () => {
+  const rows = rankEntries(entries, [
+    { entryId: "a:1", rating: 1032, votes: 0, wins: 0, performanceWeeks: "2" },
+    { entryId: "a:2", rating: 1016, votes: 1, wins: 1 },
+  ]);
+  assert.equal(rows[0].entryId, "a:1");
+  assert.equal(rows[0].rank, 1);
+  assert.equal(rows[0].votes, 0);
+  assert.equal(rows[1].rank, 2);
+  assert.equal(rows[2].rank, null);
+});

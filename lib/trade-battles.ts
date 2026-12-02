@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Trade } from "./schema";
 export type BattleMode = "best";
 export type TradeEntry = { id: string; tradeId: string; teamId: number; completedAt: string; received: number[]; sent: number[] };
-export type BattleRating = { entryId: string; rating: number; votes: number; wins: number };
+export type BattleRating = { entryId: string; rating: number; votes: number; wins: number; performanceWeeks?: number | string };
 export const voteSchema = z.object({
   requestId: z.string().uuid(),
   mode: z.literal("best").default("best"),
@@ -80,13 +80,14 @@ export function chooseBattle(entries: TradeEntry[], { ratings = [], previous, re
   }, random);
   return random() < 0.5 ? [anchor.id, opponent.id] : [opponent.id, anchor.id];
 }
+export const isRated = (row: BattleRating) => row.votes > 0 || Number(row.performanceWeeks ?? 0) > 0;
 export function rankEntries(entries: TradeEntry[], ratings: BattleRating[]) {
   const map = new Map(ratings.map(r => [r.entryId, r]));
   const sorted = entries.map(entry => ({ entry, ...(map.get(entry.id) ?? { entryId: entry.id, rating: 1000, votes: 0, wins: 0 }) }))
-    .sort((a, b) => Number(b.votes > 0) - Number(a.votes > 0) || Math.round(b.rating) - Math.round(a.rating) || a.entry.id.localeCompare(b.entry.id));
+    .sort((a, b) => Number(isRated(b)) - Number(isRated(a)) || Math.round(b.rating) - Math.round(a.rating) || a.entry.id.localeCompare(b.entry.id));
   let rank = 0;
   return sorted.map((row, i) => {
     if (i === 0 || Math.round(row.rating) !== Math.round(sorted[i - 1].rating)) rank = i + 1;
-    return { ...row, rank: row.votes ? rank : null };
+    return { ...row, rank: isRated(row) ? rank : null };
   });
 }

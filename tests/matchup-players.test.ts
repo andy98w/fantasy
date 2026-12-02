@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { snapshotSchema } from "../lib/schema";
 import { matchupPlayers, sortMatchupPlayers, todayMatchupPlayers, matchupGameLabel, matchupPlayerGroups, matchupPlayerDay } from "../lib/matchup-players";
-import type { TodayData, NbaGame } from "../lib/nba";
+import { nextDate, type TodayData, type NbaGame } from "../lib/nba";
 import demo from "../lib/demo.json";
 
 const date = "2026-11-02";
@@ -164,4 +164,20 @@ test("recap uses dated ownership and slots after moves, never today's bench or I
     const unknown = todayMatchupPlayers(matchup,current,slate,date,unavailable);
     assert.deepEqual(matchupPlayerGroups(unknown,true,true).map(group=>group.key),["unknown"]);
   }
+});
+
+
+test("Tomorrow uses the next Pacific date across year rollover and keeps scheduled stats empty", () => {
+  const snapshot = snapshotSchema.parse(demo), matchup = snapshot.matchups[0];
+  const tomorrow = nextDate("2026-12-31");
+  assert.equal(tomorrow, "2027-01-01");
+  const player = { ...snapshot.players[0], teamId: matchup.home.teamId, nbaTeam: "NYK", slot: "BE" };
+  const scheduled: NbaGame = { ...game, state: "scheduled", startsAt: "2027-01-02T03:00:00Z" };
+  const slate = { date: tomorrow, status: "ready" as const, fetchedAt: null, games: [scheduled] };
+  const rows = todayMatchupPlayers(matchup, [player, { ...player, id: 9999, nbaTeam: "BOS" }], slate, tomorrow);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0].stats, {});
+  assert.match(matchupGameLabel(rows[0].game!, false), /7:00 PM PT/);
+  assert.equal(matchupPlayerGroups(rows, true)[0].key, "inactive");
+  assert.deepEqual(todayMatchupPlayers(matchup, [player], slate, "2026-12-31"), []);
 });

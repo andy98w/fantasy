@@ -567,3 +567,8 @@ Each review compares received versus sent players' cumulative completed regular-
 Matchup Players now has Week / Today / Tomorrow. Tomorrow fetches the next Pacific calendar day's schedule on demand, refreshes every minute, and shows current ownership/lineup grouping, status, rostered percentage, opponent and tip time. It omits game-stat columns and category filtering; future stats are not invented. Today remains the default and keeps the existing last-played-day behavior. `/api/schedule/tomorrow` reuses the bounded/coalesced scoreboard loader with limited stale fallback.
 
 Validation: app/worker unit tests, production build and standalone smoke; new PostgreSQL integration coverage verifies review concurrency/idempotency, vote preservation, missing-feed retry and atomic rollback. Verify exact-commit CI and Railway before claiming live release.
+
+
+## December 1: Tomorrow lineup clarification
+
+Tomorrow now shows one schedule list, without active/bench grouping or Bench labels. It uses current roster membership; no future fantasy lineup is imported. Current injury status remains in its column and current IR slots are labeled “IR now.” Today and Week keep their existing lineup behavior. Search no longer matches hidden current Bench labels in Tomorrow.

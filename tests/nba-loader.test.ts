@@ -29,7 +29,7 @@ function harness() {
     return Response.json({ events: dates < new Date(now).toISOString().slice(0, 10).replaceAll("-", "") ? state.history : state.games });
   };
   const load = createNbaLoader(request, () => now);
-  return { state, load, advance: (ms = 21_000) => { now += ms; }, setTime: (s: string) => { now = Date.parse(s); } };
+  return { state, load, advance: (ms = 61_000) => { now += ms; }, setTime: (s: string) => { now = Date.parse(s); } };
 }
 
 test("cold morning load keeps yesterday's stats separate from today's schedule and labels the date", async () => {
@@ -83,9 +83,41 @@ test("Pacific midnight retains an ongoing prior slate and refreshes its box scor
 });
 
 test("history fetch failure preserves the saved recap without pretending it is current", async () => {
-  const h = harness(); await h.load(); h.state.fail = true; h.advance(6 * 60_000);
+  const h = harness(); await h.load(); h.state.fail = true; h.advance(61 * 60_000);
   const result = await h.load();
   assert.equal(result.performerDay?.date, "2026-10-29");
   assert.equal(result.performerDay?.status, "stale");
   assert.ok(result.performerDay?.performances?.length);
+});
+
+test("idle slate avoids repeated fetches, then wakes before tip-off and polls live games", async () => {
+  const h = harness();
+  h.setTime("2026-10-30T22:40:00Z");
+  await h.load();
+  const before = h.state.calls.length;
+  h.advance(4 * 60_000); await h.load();
+  assert.equal(h.state.calls.length, before);
+  h.advance(60_000); await h.load();
+  assert.ok(h.state.calls.length > before, "wake at the 15-minute pregame window");
+  h.state.games = [event("2026-10-30", "STATUS_IN_PROGRESS")];
+  h.advance(60_000);
+  assert.equal((await h.load()).games[0].state, "live");
+  const liveCalls = h.state.calls.length;
+  h.advance(29_000); await h.load();
+  assert.equal(h.state.calls.length, liveCalls);
+  h.advance(1000); await h.load();
+  assert.ok(h.state.calls.length > liveCalls);
+});
+
+test("a live game does not repeatedly fetch a different game's completed box score", async () => {
+  const h = harness();
+  const live = event("2026-10-30", "STATUS_IN_PROGRESS"); live.id = "other-game";
+  h.state.games = [event("2026-10-30"), live];
+  await h.load();
+  const finals = () => h.state.calls.filter(url => url.includes(`summary?event=${box.header.id}`)).length;
+  assert.equal(finals(), 1);
+  h.advance(30_000); await h.load();
+  assert.equal(finals(), 1);
+  h.advance(900_000); await h.load();
+  assert.equal(finals(), 2, "periodically check for corrections");
 });

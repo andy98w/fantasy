@@ -42,12 +42,12 @@ test("date ranges use Pacific dates across DST; category stats use ratios and nu
 });
 
 test("dated scoreboard coalesces, deduplicates adjacent feeds, and marks stale/error data", async () => {
-  let calls = 0, failed = false, now = Date.parse("2026-10-29T22:00:00Z");
+  let calls = 0, failed = false, now = Date.parse("2026-10-29T23:50:00Z");
   const loader = createScoreboardLoader(async () => { calls++; if (failed) throw new Error("offline"); return Response.json(board); }, () => now);
   const [a,b] = await Promise.all([loader("2026-10-29"), loader("2026-10-29")]);
   assert.equal(calls, 2); assert.deepEqual(a,b); assert.ok(a.games.length > 0);
   assert.equal(new Set(a.games.map(g => g.id)).size, a.games.length);
-  failed = true; now += 21000;
+  failed = true; now += 61000;
   const stale = await loader("2026-10-29"); assert.equal(stale.status, "stale"); assert.equal(stale.fetchedAt, a.fetchedAt);
   now += 901000; assert.equal((await loader("2026-10-29")).status, "error");
   await assert.rejects(loader("2026-02-30"));

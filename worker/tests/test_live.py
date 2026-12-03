@@ -28,8 +28,22 @@ def test_continuous_loop_keeps_live_refresh_after_full_import_failure(monkeypatc
     def fail(_):raise RuntimeError('private credential')
     def refresh():calls.append(1);stopped.set()
     monkeypatch.setattr(live,'run',fail)
-    monkeypatch.setattr(live,'games_active',lambda:True)
+    monkeypatch.setattr(live,'game_activity',lambda:(True,60))
     monkeypatch.setattr(live,'refresh_scores',refresh)
     live.watch(stopped)
     assert calls==[1]
     assert 'private' not in capsys.readouterr().err
+
+@pytest.mark.parametrize('offset,state,expected', [(8,'pre',(False,900)), (1/3,'pre',(False,300)), (0,'in',(True,60)), (-2,'post',(True,60)), (-8,'post',(False,900))])
+def test_activity_polling_adapts_to_schedule(monkeypatch, offset, state, expected):
+    from datetime import datetime, timezone, timedelta
+    now=datetime(2026,12,2,18,tzinfo=timezone.utc)
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None): return now.astimezone(tz)
+    class Response:
+        def raise_for_status(self): pass
+        def json(self): return {'events':[{'date':(now+timedelta(hours=offset)).isoformat(), 'status':{'type':{'state':state}}}]}
+    monkeypatch.setattr(live,'datetime',FixedDateTime)
+    monkeypatch.setattr(live.public_feed,'get',lambda *a,**kw:Response())
+    assert live.game_activity()==expected

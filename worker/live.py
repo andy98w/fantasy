@@ -58,18 +58,24 @@ def refresh_scores():
         print('Live matchup scores refreshed.', flush=True)
 
 
-def games_active():
+def game_activity():
     # Include a final-game grace period for late stat corrections.
     day = datetime.now(ZoneInfo('America/Los_Angeles')).date()
     now = datetime.now(timezone.utc)
+    interval = 900
     for date in (day, day + timedelta(days=1)):
         response = public_feed.get('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard', params={'dates': date.strftime('%Y%m%d')}, timeout=6)
         response.raise_for_status()
         for event in response.json()['events']:
             start = datetime.fromisoformat(event['date'].replace('Z', '+00:00'))
             if event['status']['type']['state'] == 'in' or start <= now <= start + timedelta(hours=5):
-                return True
-    return False
+                return True, 60
+            until_window = (start - now).total_seconds() - 900
+            if until_window > 0:
+                interval = min(interval, until_window)
+            elif event['status']['type']['state'] == 'pre' and now < start + timedelta(hours=6):
+                interval = min(interval, 60)
+    return False, max(30, interval)
 
 
 def watch(stopped, clock=time.monotonic):
@@ -84,9 +90,10 @@ def watch(stopped, clock=time.monotonic):
                 print('Full import failed; keeping saved data and retrying in five minutes.', file=sys.stderr, flush=True)
             full_due = clock() + 300
         if now >= active_due:
-            try: active = games_active()
-            except Exception: active = True  # Scoreboard outage must not stop fantasy updates.
-            active_due = clock() + 60
+            try: active, interval = game_activity()
+            except Exception:
+                active, interval = True, 900  # Public outage must not stop fantasy updates.
+            active_due = clock() + interval
         if active and not stopped.is_set():
             try: refresh_scores()
             except Exception:

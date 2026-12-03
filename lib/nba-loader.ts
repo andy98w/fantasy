@@ -1,3 +1,4 @@
+import { nbaPollInterval } from "./nba-polling";
 import { espnPublicFetch } from "./espn-public-fetch";
 import { normalizeBoxscore } from "./daily";
 import { nbaDate, nextDate, normalizeScoreboard, type NbaGame, type PerformanceDay, type TodayData } from "./nba";
@@ -13,6 +14,8 @@ export function createNbaLoader(request: typeof fetch = espnPublicFetch, clock =
   let historyCheckedAt = 0;
   let historyFor = "";
   let checkedAt = 0;
+  let refreshAfter = 0;
+  const finals = new Map<string, { lines: ReturnType<typeof normalizeBoxscore>; expires: number }>();
   let startedDate = "";
   let value: TodayData | undefined;
   let pending: Promise<TodayData> | undefined;
@@ -24,15 +27,23 @@ export function createNbaLoader(request: typeof fetch = espnPublicFetch, clock =
   }
   const scoreboard = (dates: string) => json(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${dates.replace(/(\d{4})-(\d{2})-(\d{2})/g, "$1$2$3")}&limit=1000`);
   async function withBoxscores(date: string, games: NbaGame[]): Promise<PerformanceDay> {
-    const results = await Promise.allSettled(games.filter(g => ["live", "final"].includes(g.state)).map(async game =>
-      normalizeBoxscore(await json(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${encodeURIComponent(game.id)}`), game)));
+    const results = await Promise.allSettled(games.filter(g => ["live", "final"].includes(g.state)).map(async game => {
+      const saved = finals.get(game.id);
+      if (game.state === "final" && saved && saved.expires > clock()) return saved.lines;
+      const lines = normalizeBoxscore(await json(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${encodeURIComponent(game.id)}`), game);
+      if (game.state === "final" && lines.length) {
+        if (finals.size >= 100) finals.delete(finals.keys().next().value!);
+        finals.set(game.id, { lines, expires: clock() + 900_000 });
+      }
+      return lines;
+    }));
     const failed = results.filter(r => r.status === "rejected").length;
     return { date, games, fetchedAt: new Date(clock()).toISOString(), status: "ready",
       performances: results.flatMap(r => r.status === "fulfilled" ? r.value : []),
       boxscoreStatus: failed ? failed === results.length ? "error" : "partial" : "ready" };
   }
   async function loadPrevious(date: string): Promise<PerformanceDay | undefined> {
-    const ttl = previous?.games.some(g => g.state === "live" || g.state === "suspended") ? 20_000 : 300_000;
+    const ttl = nbaPollInterval(previous, clock());
     if (historyFor === date && clock() - historyCheckedAt < ttl) return previous;
     try {
       // ESPN's NBA scoreboard accepts single dates, not date ranges. Walk
@@ -61,7 +72,7 @@ export function createNbaLoader(request: typeof fetch = espnPublicFetch, clock =
   return async function loadToday(): Promise<TodayData> {
     if (pending) return pending;
     const now = clock(), date = nbaDate(new Date(now));
-    if (value?.date === date && now - checkedAt < 20_000) return value;
+    if (value?.date === date && now - checkedAt < refreshAfter) return value;
     pending = (async () => {
       if (current && current.date !== date) {
         if (gamesStarted(current.games)) previous = current;
@@ -81,6 +92,7 @@ export function createNbaLoader(request: typeof fetch = espnPublicFetch, clock =
       const performerDay = startedDate === date ? current : await loadPrevious(date);
       value = { ...current, performerDay: performerDay ?? current };
       checkedAt = clock();
+      refreshAfter = Math.min(nbaPollInterval(current, checkedAt), performerDay && performerDay !== current ? nbaPollInterval(performerDay, checkedAt) : Infinity);
       return value;
     })();
     try { return await pending; } finally { pending = undefined; }

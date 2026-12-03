@@ -99,7 +99,7 @@ Next.js / React / TypeScript frontend and server routes; Python ingestion; Postg
 - Hosted `sync` runs `.venv/bin/python -m worker.live` continuously; no Railway cron.
 - Full league/roster/power/news/history imports run five minutes after the previous full import attempt finishes.
 - Lightweight fantasy matchup refresh runs approximately every 30 seconds while NBA games are active, with a five-hour post-tip grace period for corrections. Activity checks run approximately every minute.
-- Browser refresh is every 15 seconds and on visibility/reconnect. Public NBA scoreboard/box-score cache is 20 seconds. This is polling and upstream latency still applies, not guaranteed instant push.
+- Browser refresh is every 15 seconds and on visibility/reconnect. Public NBA scoreboard/box-score caching adapts to game activity (see December 2 adaptive polling entry). This is polling and upstream latency still applies, not guaranteed instant push.
 - Lightweight scores use `league_live_scores`, a replaceable row per league/season. Web only accepts a newer, complete overlay with matching period/matchups.
 - Failed imports retain the last good snapshot. Optional history/activity failures preserve prior same-league/season data and expose failure metadata. Never silently fall back to fictional demo data in production.
 - Readiness: `/api/ready`; liveness: `/api/health`. Web must have a matching live snapshot and working persistent vote storage.
@@ -580,3 +580,10 @@ Investigation found the hosted web service receiving HTTP 403 Access Denied from
 Public NBA web loaders now share a process-wide circuit breaker for 403/429: 15-minute cooldown, doubling to one hour on repeated denial, honoring longer Retry-After values, and a single recovery probe. Existing dated stale-data limits remain unchanged. Authenticated fantasy access is separate. The continuous worker shares a serialized public-feed cooldown across NBA activity checks, historical calibration and trade reviews. Trade game logs reuse successful results for six hours and failed results for 15 minutes; a failed batch stops instead of requesting every remaining player. Missing logs still defer MMR reviews and never become zero production. Cooldowns/caches are process-local and reset on deployment; this does not guarantee ESPN will lift an access block.
 
 Validation: app and worker unit suites, TypeScript, production build and standalone smoke passed. Regression coverage includes cross-endpoint cooldown, Retry-After, single recovery probe, recovery, stopping trade batches and reusing successful histories. Verify exact-commit CI and both Railway services; distinguish deployed mitigation from restored upstream access.
+
+
+## December 2 — adaptive public NBA polling
+
+Public scoreboard caches now refresh on demand every 30 seconds for live/suspended games, every minute within 15 minutes of tip-off (including delays up to six hours), and every 15 minutes otherwise. Completed historical slates refresh hourly. Cache deadlines shorten to wake at the pregame window; Pacific midnight still changes the current date immediately. A prior slate still playing keeps the morning recap on live cadence. Failed/partial feeds retry locally after a minute, subject to the shared 403/429 circuit breaker. Completed box scores are reused for 15 minutes even while another game is live, in a bounded cache.
+
+The worker checks public NBA activity every 15 minutes when idle, waking before tips, and every minute during game windows. Public-feed failure slows activity probes but does not stop authenticated fantasy score updates. Full fantasy imports remain every five minutes; active fantasy score updates remain every 30 seconds. These process-local changes reduce requests; they do not establish the cause of the hosted 403 or guarantee recovery.

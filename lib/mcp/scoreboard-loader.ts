@@ -1,3 +1,4 @@
+import { nbaPollInterval } from "../nba-polling";
 import { espnPublicFetch } from "../espn-public-fetch";
 import { nextDate, normalizeScoreboard, type PerformanceDay } from "../nba";
 import { dateInput } from "./queries";
@@ -31,7 +32,7 @@ export function createScoreboardLoader(request: typeof fetch = espnPublicFetch, 
         current.value = current.value?.fetchedAt && clock() - Date.parse(current.value.fetchedAt) < 900000
           ? { ...current.value, status: "stale" } : { date, fetchedAt: null, status: "error", games: [] };
       }
-      current.expires = clock() + 20000;
+      current.expires = clock() + nbaPollInterval(current.value, clock());
       return current.value;
     })();
     try { return await current.pending; } finally { current.pending = undefined; }

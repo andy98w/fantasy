@@ -50,6 +50,11 @@ export function createNbaProvider(deps: {
   async function boxscore(id: string): Promise<GameBoxscore> {
     if (!API_NBA_GAME.test(id)) return deps.espnBox(id);
     try { return (await apiBox(id)).box; } catch (error) {
+      return fallbackBox(id, error);
+    }
+  }
+  async function fallbackBox(id: string, error: unknown): Promise<GameBoxscore> {
+      if (!API_NBA_GAME.test(id)) return deps.espnBox(id);
       const entry = known.get(id);
       if (!entry) throw error;
       const day = await deps.espnDay(nbaDate(new Date(entry.game.startsAt)));
@@ -64,7 +69,6 @@ export function createNbaProvider(deps: {
           expected: Object.fromEntries(Object.entries(box.shotReport.expected).map(([team, count]) => [teamIds.get(team) ?? team, count])),
           shots: box.shotReport.shots.map(shot => ({ ...shot, gameId: id, teamId: teamIds.get(shot.teamId) ?? shot.teamId })) },
         playByPlay: box.playByPlay && { ...box.playByPlay, plays: box.playByPlay.plays.map(play => ({ ...play, teamId: play.teamId === null ? null : teamIds.get(play.teamId) ?? play.teamId })) } };
-    }
   }
   async function withStats(day: PerformanceDay): Promise<PerformanceDay> {
     const started = day.games.filter(g => ["live", "final"].includes(g.state));
@@ -76,9 +80,9 @@ export function createNbaProvider(deps: {
         if (!API_NBA_GAME.test(game.id)) throw new Error("ESPN day");
         const result = await apiBox(game.id);
         lines.push(...result.lines); partial ||= result.partial; stale ||= result.box.stale; times.push(result.box.fetchedAt);
-      } catch {
+      } catch (error) {
         try {
-          const box = await boxscore(game.id);
+          const box = await fallbackBox(game.id, error);
           const fallbackLines = normalizeBoxscore({ header: { id: game.id }, boxscore: { players: box.teams.map(team => ({
             team: { id: team.id }, statistics: [{ keys: BOX_COLUMNS.map(([key]) => key), athletes: team.players.map(player => ({
               athlete: { id: String(player.id) }, didNotPlay: player.didNotPlay, stats: BOX_COLUMNS.map(([key]) => player.stats[key] ?? "—"),

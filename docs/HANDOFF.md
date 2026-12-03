@@ -609,3 +609,11 @@ Known NBA abbreviations now map to ESPN CDN team logos, including provider alias
 Tomorrow now makes up to three quicker eight-second retries on unavailable responses, then returns to one-minute polling. Requests schedule after completion, never overlap, and stop on tab change/unmount. Valid saved schedules survive temporary errors with a stale label for at most 24 hours. The server's shared request gap and daily quota remain enforced. Hosted Tomorrow was already returning Dec 3's three games during investigation; the screenshot was consistent with the two UTC feeds warming across the shared request gap.
 
 Validation: 262 app tests, TypeScript, production build and standalone smoke passed. Added regression coverage for logos/aliases, abbreviated and accented names, ambiguous/wrong-team mappings and duplicate resolved IDs. Deployment verification follows this commit.
+
+## December 2 — reduce free-provider requests
+
+API-NBA now reuses verified pregame schedules for up to six hours, expiring at the 15-minute pre-tip window when sooner. Near tip-off, scheduled feeds refresh on demand at most every 15 minutes, with a deadline at tip itself; after six hours of an overdue scheduled state the ordinary TTL resumes. Entirely final feeds reuse metadata for 24 hours. Mixed/live, postponed, unknown and empty feeds do not receive the extended idle/final TTL. Both per-game and UTC-date schedule endpoints use this policy, including the shared PostgreSQL reservation TTL. Live box scores remain hourly and final box scores 12-hourly; caches still have the 24-hour stale limit. This reduces idle/historical requests without freezing an unfinished game as final.
+
+Daily stats failures now go directly to ESPN fallback rather than making a duplicate API-NBA attempt first. All traffic still shares the persistent 90-request/day cap, request gap, per-key leases and coalescing. Browser polling reads shared caches and does not imply an upstream request per visitor. No background bulk history refresh was added.
+
+Regression tests verify idle reuse, pre-tip/tip deadlines, live/final refreshes, empty feeds, unchanged stats TTL, and a single failed provider attempt before fallback. Previous images/Tomorrow release 03fdc19 passed exact-commit CI and deployed successfully; hosted Tomorrow returned all three Dec 3 games with team logo URLs.

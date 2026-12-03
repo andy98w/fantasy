@@ -75,10 +75,11 @@ test("provider combines UTC feeds, aligns daily stats, and preserves ESPN fallba
 });
 
 test("individual game failures fall back to ESPN with consistent game/team IDs", async () => {
+  let statRequests = 0;
   const espnGame = { ...game, id: "401234567", home: { ...game.home, id: "2" }, away: { ...game.away, id: "18" } };
   const original = apiNbaBox([row, homeRow], game, identities, at).box;
   const provider = createNbaProvider({ clock: () => Date.parse(at), players: async () => identities,
-    api: async path => { if (path.includes("statistics")) throw new Error("quota"); return { rows: [rawGame], fetchedAt: at, stale: false }; },
+    api: async path => { if (path.includes("statistics")) { statRequests++; throw new Error("quota"); } return { rows: [rawGame], fetchedAt: at, stale: false }; },
     espnDay: async date => ({ date, games: [espnGame], fetchedAt: at, status: "ready" }),
     espnToday: async () => { throw new Error("whole-slate fallback should not be needed"); },
     espnBox: async id => { assert.equal(id, espnGame.id); return { ...original, game: espnGame,
@@ -88,6 +89,7 @@ test("individual game failures fall back to ESPN with consistent game/team IDs",
     }; },
   });
   const day = await provider.today();
+  assert.equal(statRequests, 1, "failed stats should go straight to fallback, not repeat API-NBA");
   assert.equal(day.boxscoreStatus, "ready");
   assert.equal(day.performances?.length, 2);
   assert.equal(day.performances?.[0].gameId, game.id);
@@ -140,4 +142,39 @@ test("abbreviated first names resolve only with a unique surname and NBA team", 
   const accent = { ...abbreviated, player: { ...abbreviated.player, firstname: "Cédric" } };
   assert.equal(apiNbaBox([accent, homeRow], game, [cedric], at).box.teams[0].players[0].id, cedric.id);
   assert.throws(() => apiNbaBox([abbreviated, { ...accent, player: { ...accent.player, id: 99 } }, homeRow], game, [cedric], at), /Duplicate.*identity/);
+});
+
+test("schedule requests reuse idle/final feeds but wake before tip-off", async () => {
+  const hour = 3_600_000, start = Date.parse(at);
+  let now = start, calls = 0;
+  const cache = new Map<string, { payload: unknown; fetchedAt: number }>();
+  const path = '/games?date=2026-12-03';
+  let current = { ...rawGame, date: { start: new Date(start + 10 * hour).toISOString() }, status: { ...rawGame.status, short: 1 } };
+  const store: NbaBudgetStore = {
+    read: async key => cache.get(key) ?? null,
+    claim: async (_, ttl, limit) => { assert.ok(ttl > 0); assert.equal(limit, 90); return true; },
+    save: async (key, payload) => { cache.set(key, { payload, fetchedAt: now }); }, cooldown: async () => {},
+  };
+  const request = createApiNbaRequest('private', store, (async () => {
+    calls++; return Response.json({ errors: [], response: [current] });
+  }) as typeof fetch, () => now);
+  await request(path, 2 * hour);
+  now += 5 * hour; await request(path, 2 * hour); assert.equal(calls, 1);
+  now += hour; await request(path, 2 * hour); assert.equal(calls, 2);
+  now = start + 9.75 * hour; await request(path, 2 * hour); assert.equal(calls, 3);
+  now = start + 10 * hour;
+  current = { ...current, status: { ...current.status, short: 2 } };
+  await request(path, 2 * hour); assert.equal(calls, 4);
+  now += hour; await request(path, 2 * hour); assert.equal(calls, 4);
+  now += hour;
+  current = { ...current, status: { ...current.status, short: 3 } };
+  await request(path, 2 * hour); assert.equal(calls, 5);
+  now += 23 * hour; await request(path, 2 * hour); assert.equal(calls, 5);
+  now += hour; await request(path, 2 * hour); assert.equal(calls, 6);
+  // Cold empty feeds and box stats must not inherit the schedule's long lifetime.
+  cache.set(path, { payload: { errors: [], response: [] }, fetchedAt: now - 3 * hour });
+  await request(path, 2 * hour); assert.equal(calls, 7);
+  const statsPath = '/players/statistics?game=42';
+  cache.set(statsPath, { payload: { errors: [], response: [row, homeRow] }, fetchedAt: now - 2 * hour });
+  await request(statsPath, hour); assert.equal(calls, 8);
 });

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createPool } from "./postgres";
-import { apiNbaResponse } from "./api-nba";
+import { apiNbaGames, apiNbaResponse } from "./api-nba";
 
 export type CachedNba = { rows: unknown[]; fetchedAt: string; stale: boolean };
 export type NbaCache = { payload: unknown; fetchedAt: number };
@@ -63,6 +63,22 @@ export class PostgresNbaBudget implements NbaBudgetStore {
   }
 }
 export function apiNbaAccount(key: string) { return createHash("sha256").update(key).digest("hex").slice(0, 24); }
+/** Extend only verified schedules; never infer that an empty/error feed means no games. */
+function scheduleCacheTtl(path: string, cached: NbaCache, base: number) {
+  if (!path.startsWith("/games?") || base < 3_600_000) return base;
+  try {
+    const games = apiNbaGames(apiNbaResponse(cached.payload).response);
+    if (!games.length) return base;
+    if (games.every(g => g.state === "final")) return 86_400_000;
+    const unfinished = games.filter(g => g.state !== "final");
+    if (unfinished.some(g => g.state !== "scheduled")) return base;
+    const untilTip = Math.min(...unfinished.map(g => Date.parse(g.startsAt))) - cached.fetchedAt;
+    if (untilTip > 15 * 60_000) return Math.min(6 * 3_600_000, untilTip - 15 * 60_000);
+    // Wake around tip-off instead of retaining the scheduled state for two hours.
+    if (untilTip > -6 * 3_600_000) return untilTip > 0 ? Math.min(15 * 60_000, untilTip) : 15 * 60_000;
+    return base;
+  } catch { return base; }
+}
 export function createApiNbaRequest(key: string, store: NbaBudgetStore, request: typeof fetch = fetch, clock = Date.now) {
   const pending = new Map<string, Promise<CachedNba>>();
   return (path: string, ttl: number): Promise<CachedNba> => {
@@ -70,14 +86,15 @@ export function createApiNbaRequest(key: string, store: NbaBudgetStore, request:
     const running = pending.get(path); if (running) return running;
     const job = (async () => {
       const cached = await store.read(path);
+      const cacheTtl = cached ? scheduleCacheTtl(path, cached, ttl) : ttl;
       const previous = (stale: boolean): CachedNba => {
         if (!cached || clock() - cached.fetchedAt > 86_400_000) throw new Error("API-NBA waiting for quota or refresh");
         return { rows: apiNbaResponse(cached.payload).response, fetchedAt: new Date(cached.fetchedAt).toISOString(), stale };
       };
-      if (cached && clock() - cached.fetchedAt < ttl) return previous(false);
+      if (cached && clock() - cached.fetchedAt < cacheTtl) return previous(false);
       try {
         // Leave ten requests for diagnostics/other account consumers. All app instances share this reservation.
-        if (!await store.claim(path, ttl, 90)) return previous(true);
+        if (!await store.claim(path, cacheTtl, 90)) return previous(true);
         const response = await request(`https://v2.nba.api-sports.io${path}`, { headers: { "x-apisports-key": key }, cache: "no-store", signal: AbortSignal.timeout(8000) });
         if (!response.ok) {
           const retry = Number(response.headers.get("retry-after"));

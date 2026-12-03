@@ -27,19 +27,30 @@ export function MatchupPlayers({ matchup, teams, players, today, recapRoster, on
   useEffect(() => {
     if (!tomorrow) return;
     const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
     const refresh = async () => {
       try {
         const response = await fetch("/api/schedule/tomorrow", { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Schedule unavailable");
         const value: PerformanceDay = await response.json();
+        if (value.status === "error" || value.date !== nextDate(date)) throw new Error("Schedule unavailable");
+        failures = 0;
         if (!controller.signal.aborted) setUpcoming(value);
       } catch {
-        if (!controller.signal.aborted) setUpcoming({ date: nextDate(date), status: "error", fetchedAt: null, games: [] });
+        failures++;
+        if (!controller.signal.aborted) setUpcoming(previous =>
+          previous?.date === nextDate(date) && previous.status !== "error" && previous.fetchedAt && Date.now() - Date.parse(previous.fetchedAt) < 86_400_000
+            ? { ...previous, status: "stale" }
+            : { date: nextDate(date), status: "error", fetchedAt: null, games: [] });
+      } finally {
+        // A cold API-NBA schedule needs two UTC feeds, fetched across the
+        // shared request gap. Retry briefly without overlapping requests.
+        if (!controller.signal.aborted) timer = setTimeout(() => void refresh(), failures > 0 && failures <= 3 ? 8_000 : 60_000);
       }
     };
     void refresh();
-    const timer = setInterval(() => void refresh(), 60_000);
-    return () => { controller.abort(); clearInterval(timer); };
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [tomorrow, date]);
   const slate = tomorrow ? upcoming?.date === nextDate(date) ? upcoming : undefined : matchupPlayerDay(today, date);
   const slateDate = slate?.date ?? (tomorrow ? nextDate(date) : date);

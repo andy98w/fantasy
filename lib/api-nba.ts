@@ -5,6 +5,12 @@ import type { DailyLine } from "./daily";
 
 export const API_NBA_GAME = /^apinba-([1-9]\d{0,11})$/;
 export type PlayerIdentity = { id: number; name: string; nbaTeam: string };
+const logoCodes: Record<string, string> = Object.fromEntries(
+  "ATL BOS BKN CHA CHI CLE DAL DEN DET HOU IND LAC LAL MEM MIA MIL MIN OKC ORL PHI PHX POR SAC TOR".split(" ").map(code => [code, code.toLowerCase()]),
+);
+Object.assign(logoCodes, { GSW: "gs", NYK: "ny", NOP: "no", SAS: "sa", UTA: "utah", WAS: "wsh" });
+const teamLogo = (code: string) => logoCodes[nbaAbbrev(code)]
+  ? `https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/${logoCodes[nbaAbbrev(code)]}.png` : null;
 export type ApiNbaResponse = { response: unknown[] };
 export function apiNbaResponse(payload: unknown): ApiNbaResponse {
   const data = z.object({ errors: z.union([z.array(z.unknown()), z.record(z.string(), z.unknown())]), response: z.array(z.unknown()) }).parse(payload);
@@ -26,7 +32,7 @@ export function apiNbaGames(rows: unknown[]): NbaGame[] {
     if (!Number.isFinite(Date.parse(g.date.start)) || g.teams.home.id === g.teams.visitors.id) throw new Error("Invalid API-NBA game");
     const state: NbaGame["state"] = ({ 1: "scheduled", 2: "live", 3: "final", 4: "postponed", 5: "delayed", 6: "cancelled" } as const)[g.status.short] ?? "unknown";
     const side = (key: "home" | "visitors") => ({ id: `apinba-team-${g.teams[key].id}`, name: g.teams[key].name,
-      abbrev: nbaAbbrev(g.teams[key].code), logo: null, score: ["live", "final"].includes(state) ? g.scores[key].points : null });
+      abbrev: nbaAbbrev(g.teams[key].code), logo: teamLogo(g.teams[key].code), score: ["live", "final"].includes(state) ? g.scores[key].points : null });
     const clock = g.status.clock?.match(/^(\d{1,2}):(\d{2})$/);
     const seconds = clock ? Number(clock[1]) * 60 + Number(clock[2]) : null;
     const period = g.periods.current;
@@ -49,7 +55,7 @@ export function apiNbaBox(rows: unknown[], game: NbaGame, players: PlayerIdentit
   const id = Number(API_NBA_GAME.exec(game.id)?.[1]);
   if (!id) throw new Error("Invalid API-NBA game ID");
   const teams = [game.away, game.home].map(team => ({ id: team.id, players: [] as BoxPlayer[], totals: {} }));
-  const seen = new Set<number>(), lines: DailyLine[] = [];
+  const seen = new Set<number>(), resolved = new Set<number>(), lines: DailyLine[] = [];
   let partial = false;
   for (const raw of rows) {
     const r = statSchema.parse(raw), teamId = `apinba-team-${r.team.id}`;
@@ -59,9 +65,21 @@ export function apiNbaBox(rows: unknown[], game: NbaGame, players: PlayerIdentit
     const side = [game.away, game.home].find(t => t.id === teamId);
     if (!team || !side || nbaAbbrev(r.team.code) !== side.abbrev) throw new Error("Wrong API-NBA team");
     const name = `${r.player.firstname} ${r.player.lastname}`.trim();
-    const matches = players.filter(p => nameKey(p.name) === nameKey(name) && nbaAbbrev(p.nbaTeam) === side.abbrev);
+    const candidates = players.filter(p => nbaAbbrev(p.nbaTeam) === side.abbrev);
+    let matches = candidates.filter(p => nameKey(p.name) === nameKey(name));
+    // Some provider rows abbreviate only the first name. Require a unique
+    // initial + full surname + team match, never a fuzzy or cross-team guess.
+    if (!matches.length && /^[a-z]\.?$/i.test(r.player.firstname.trim())) {
+      matches = candidates.filter(p => {
+        const [first, ...surname] = p.name.trim().split(/\s+/);
+        return nameKey(first).startsWith(nameKey(r.player.firstname)) && nameKey(surname.join(" ")) === nameKey(r.player.lastname);
+      });
+    }
+    const identity = matches.length === 1 ? matches[0] : undefined;
     // Unmapped rows remain visible, but cannot be mistaken for ESPN identities.
-    const playerId = matches.length === 1 ? matches[0].id : -r.player.id;
+    const playerId = identity?.id ?? -r.player.id;
+    if (playerId > 0 && resolved.has(playerId)) throw new Error("Duplicate API-NBA player identity");
+    if (playerId > 0) resolved.add(playerId);
     const minute = r.min?.match(/^(\d+)(?::([0-5]\d))?$/);
     const minutes = minute ? Number(minute[1]) + Number(minute[2] ?? 0) / 60 : 0;
     const stats = { PTS: r.points, REB: r.totReb, AST: r.assists, STL: r.steals, BLK: r.blocks, TO: r.turnovers,
@@ -72,7 +90,7 @@ export function apiNbaBox(rows: unknown[], game: NbaGame, players: PlayerIdentit
     else if (minutes > 0) partial = true;
     const value = (v: unknown) => v === null || v === undefined ? "—" : String(v);
     const pair = (a: number | null, b: number | null) => a === null || b === null ? "—" : `${a}-${b}`;
-    team.players.push({ id: playerId, name, starter: false, starterKnown: false, didNotPlay: game.state === "final" && minutes === 0 && !!r.comment, reason: r.comment ?? "",
+    team.players.push({ id: playerId, name: identity?.name ?? name, starter: false, starterKnown: false, didNotPlay: game.state === "final" && minutes === 0 && !!r.comment, reason: r.comment ?? "",
       stats: { minutes: r.min ?? "—", points: value(r.points), rebounds: value(r.totReb), assists: value(r.assists), steals: value(r.steals), blocks: value(r.blocks), turnovers: value(r.turnovers), fouls: value(r.pFouls), plusMinus: value(r.plusMinus),
         "fieldGoalsMade-fieldGoalsAttempted": pair(r.fgm, r.fga), "freeThrowsMade-freeThrowsAttempted": pair(r.ftm, r.fta), "threePointFieldGoalsMade-threePointFieldGoalsAttempted": pair(r.tpm, r.tpa) } });
   }

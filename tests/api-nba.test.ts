@@ -112,3 +112,32 @@ test("cross-provider fixtures match only the same teams on the same Pacific day"
   assert.equal(result.current?.stats.points, "14");
   assert.equal(result.history.length, 0);
 });
+
+test("API-NBA restores known NBA logos, including abbreviation aliases", () => {
+  assert.match(game.home.logo!, /\/bos\.png$/);
+  assert.match(game.away.logo!, /\/ny\.png$/);
+  for (const [code, file] of [["MEM", "mem"], ["DET", "det"], ["GS", "gs"], ["NOP", "no"], ["UTAH", "utah"], ["WAS", "wsh"], ["SAS", "sa"]]) {
+    const mapped = apiNbaGames([{ ...rawGame, teams: { ...rawGame.teams, home: { ...rawGame.teams.home, code } } }])[0];
+    assert.equal(mapped.home.logo, `https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/${file}.png`);
+  }
+  assert.equal(apiNbaGames([{ ...rawGame, teams: { ...rawGame.teams, home: { ...rawGame.teams.home, code: "UNKNOWN" } } }])[0].home.logo, null);
+});
+
+test("abbreviated first names resolve only with a unique surname and NBA team", () => {
+  const abbreviated = { ...row, player: { ...row.player, firstname: "C.", lastname: "Coward" } };
+  const cedric = { id: 4903027, name: "Cedric Coward", nbaTeam: "NYK" };
+  const result = apiNbaBox([abbreviated, homeRow], game, [...identities, cedric], at);
+  assert.equal(result.box.teams[0].players[0].id, cedric.id);
+  assert.equal(result.box.teams[0].players[0].name, cedric.name);
+  assert.equal(result.lines[0].playerId, cedric.id);
+  for (const candidates of [[{ ...cedric, nbaTeam: "MEM" }], [cedric, { ...cedric, id: 123, name: "Chris Coward" }]]) {
+    const unmatched = apiNbaBox([abbreviated, homeRow], game, [...identities, ...candidates], at);
+    assert.equal(unmatched.box.teams[0].players[0].id, -8);
+    assert.equal(unmatched.partial, true);
+  }
+  const partialName = { ...abbreviated, player: { ...abbreviated.player, firstname: "Ce" } };
+  assert.equal(apiNbaBox([partialName, homeRow], game, [cedric], at).box.teams[0].players[0].id, -8);
+  const accent = { ...abbreviated, player: { ...abbreviated.player, firstname: "Cédric" } };
+  assert.equal(apiNbaBox([accent, homeRow], game, [cedric], at).box.teams[0].players[0].id, cedric.id);
+  assert.throws(() => apiNbaBox([abbreviated, { ...accent, player: { ...accent.player, id: 99 } }, homeRow], game, [cedric], at), /Duplicate.*identity/);
+});

@@ -8,7 +8,7 @@ import time
 from threading import Event
 from zoneinfo import ZoneInfo
 
-import httpx
+from .public_feed import public_feed
 import psycopg
 from dotenv import load_dotenv
 from psycopg.types.json import Jsonb
@@ -63,7 +63,7 @@ def games_active():
     day = datetime.now(ZoneInfo('America/Los_Angeles')).date()
     now = datetime.now(timezone.utc)
     for date in (day, day + timedelta(days=1)):
-        response = httpx.get('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard', params={'dates': date.strftime('%Y%m%d')}, timeout=6)
+        response = public_feed.get('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard', params={'dates': date.strftime('%Y%m%d')}, timeout=6)
         response.raise_for_status()
         for event in response.json()['events']:
             start = datetime.fromisoformat(event['date'].replace('Z', '+00:00'))

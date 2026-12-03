@@ -6,17 +6,41 @@ Each category has one vote. Shooting uses makes minus expected makes at fixed
 not fitted forecasts. The performance component targets +/-64 MMR, moves at
 most 16 per completed week, and ramps over the first 14 post-trade days.
 """
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import json
 import math
 import sys
 from zoneinfo import ZoneInfo
-import httpx
+import time
+from .public_feed import public_feed
 from .daily_calibration import COUNTS, SHOTS, complete
 from .rankings import REQUIRED
 
 ZONE = ZoneInfo('America/Los_Angeles')
+_LOG_CACHE = {}
+
+def load_logs(ids, season):
+    logs = {}
+    for pid in ids:
+        key = (pid, season)
+        cached = _LOG_CACHE.get(key)
+        if cached and cached[0] > time.time():
+            logs[pid] = cached[1]
+            continue
+        try:
+            response = public_feed.get(f'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/{pid}/gamelog', params={'season': season}, timeout=10)
+            value = normalize_games(response.json(), season)
+        except Exception:
+            logs[pid] = None
+            _LOG_CACHE[key] = (time.time() + 900, None)
+            # Stop this batch and defer all unknown histories, never score them as zero.
+            break
+        _LOG_CACHE[key] = (time.time() + 21600, value)
+        logs[pid] = value
+    if len(_LOG_CACHE) > 2000:
+        _LOG_CACHE.clear()
+    return logs
+
 DDL = '''CREATE TABLE IF NOT EXISTS battle_performance (
  scope TEXT NOT NULL, entry_id TEXT NOT NULL, week_end TEXT NOT NULL,
  delta DOUBLE PRECISION NOT NULL, target DOUBLE PRECISION NOT NULL,
@@ -115,19 +139,16 @@ def update_performance(conn, snapshot, now=None, fetch_logs=None):
     if not pending: return
     ids = sorted({m['playerId'] for trade,_ in pending for m in trade['moves']})
     season = snapshot['league']['season']
-    def load(pid):
-        if fetch_logs: return pid, fetch_logs(pid,season)
-        response = httpx.get(f'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/{pid}/gamelog', params={'season':season}, timeout=10)
-        response.raise_for_status()
-        return pid, normalize_games(response.json(),season)
-    def safe_load(pid):
-        try: return load(pid)
-        except Exception: return pid, None
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        logs = dict(pool.map(safe_load,ids))
+    if fetch_logs:
+        logs = {}
+        for pid in ids:
+            try: logs[pid] = fetch_logs(pid, season)
+            except Exception: logs[pid] = None
+    else:
+        logs = load_logs(ids, season)
     # Each trade can progress independently; unavailable logs never mean zeros.
     for trade,end in sorted(pending,key=lambda item:(item[1],item[0]['id'])):
-        if any(logs[m['playerId']] is None for m in trade['moves']):
+        if any(logs.get(m['playerId']) is None for m in trade['moves']):
             print('Trade performance review deferred: game history unavailable.',file=sys.stderr)
             continue
         apply_review(conn,scope,trade,logs,end,now)

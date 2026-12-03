@@ -1,8 +1,9 @@
+import { espnPublicFetch } from "../espn-public-fetch";
 import { nextDate, normalizeScoreboard, type PerformanceDay } from "../nba";
 import { dateInput } from "./queries";
 
 // Bounded, coalesced cache. Both Eastern-date feeds are filtered to one Pacific day.
-export function createScoreboardLoader(request: typeof fetch = fetch, clock = Date.now) {
+export function createScoreboardLoader(request: typeof fetch = espnPublicFetch, clock = Date.now) {
   const cache = new Map<string, { value?: PerformanceDay; expires: number; pending?: Promise<PerformanceDay> }>();
   return async (date: string): Promise<PerformanceDay> => {
     dateInput.parse(date);

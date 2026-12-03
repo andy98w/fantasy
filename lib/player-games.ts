@@ -1,3 +1,4 @@
+import { espnPublicFetch } from "./espn-public-fetch";
 import { z } from "zod";
 import { nbaAbbrev, type NbaGame, type NbaTeam } from "./nba";
 import { validGameId } from "./game-boxscore";
@@ -51,7 +52,7 @@ export function normalizePlayerGames(payload: unknown, season: string, fetchedAt
   return { games, fetchedAt, stale: false };
 }
 
-export function createPlayerGamesLoader(request: typeof fetch = fetch, clock = Date.now) {
+export function createPlayerGamesLoader(request: typeof fetch = espnPublicFetch, clock = Date.now) {
   const cache = new Map<string, { value?: PlayerGames; expires: number; pending?: Promise<PlayerGames> }>();
   return async (id: string, season: string): Promise<PlayerGames> => {
     if (!validPlayerGamesRequest(id, season)) throw new Error("Invalid player or season");

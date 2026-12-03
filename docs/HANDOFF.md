@@ -572,3 +572,11 @@ Validation: app/worker unit tests, production build and standalone smoke; new Po
 ## December 1: Tomorrow lineup clarification
 
 Tomorrow now shows one schedule list, without active/bench grouping or Bench labels. It uses current roster membership; no future fantasy lineup is imported. Current injury status remains in its column and current IR slots are labeled “IR now.” Today and Week keep their existing lineup behavior. Search no longer matches hidden current Bench labels in Tomorrow.
+
+## December 2 — public NBA feed outage containment
+
+Investigation found the hosted web service receiving HTTP 403 Access Denied from ESPN's public NBA scoreboard, while authenticated fantasy imports and live category totals remained healthy. The same public feed worked from the developer machine. This establishes a hosted upstream-access failure, not its cause; request volume may contribute but was not proven responsible.
+
+Public NBA web loaders now share a process-wide circuit breaker for 403/429: 15-minute cooldown, doubling to one hour on repeated denial, honoring longer Retry-After values, and a single recovery probe. Existing dated stale-data limits remain unchanged. Authenticated fantasy access is separate. The continuous worker shares a serialized public-feed cooldown across NBA activity checks, historical calibration and trade reviews. Trade game logs reuse successful results for six hours and failed results for 15 minutes; a failed batch stops instead of requesting every remaining player. Missing logs still defer MMR reviews and never become zero production. Cooldowns/caches are process-local and reset on deployment; this does not guarantee ESPN will lift an access block.
+
+Validation: app and worker unit suites, TypeScript, production build and standalone smoke passed. Regression coverage includes cross-endpoint cooldown, Retry-After, single recovery probe, recovery, stopping trade batches and reusing successful histories. Verify exact-commit CI and both Railway services; distinguish deployed mitigation from restored upstream access.

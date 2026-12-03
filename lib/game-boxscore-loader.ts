@@ -1,7 +1,8 @@
+import { espnPublicFetch } from "./espn-public-fetch";
 import { normalizeGameBoxscore, validGameId, type GameBoxscore } from "./game-boxscore";
 
 /** Shared per process: coalesce viewers, bound storage, retain a dated result on outages. */
-export function createGameBoxscoreLoader(request: typeof fetch = fetch, clock = Date.now) {
+export function createGameBoxscoreLoader(request: typeof fetch = espnPublicFetch, clock = Date.now) {
   const cache = new Map<string, { value?: GameBoxscore; expires: number; pending?: Promise<GameBoxscore> }>();
   return async function load(id: string): Promise<GameBoxscore> {
     if (!validGameId(id)) throw new Error("Invalid game ID");

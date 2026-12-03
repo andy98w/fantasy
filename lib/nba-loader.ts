@@ -1,3 +1,4 @@
+import { espnPublicFetch } from "./espn-public-fetch";
 import { normalizeBoxscore } from "./daily";
 import { nbaDate, nextDate, normalizeScoreboard, type NbaGame, type PerformanceDay, type TodayData } from "./nba";
 
@@ -6,7 +7,7 @@ export const gamesStarted = (games: NbaGame[]) => games.some(g => ["live", "fina
 
 // One shared request/cache for all visitors. The previous slate is fetched from
 // ESPN too, so a restart or midnight deploy does not erase the morning recap.
-export function createNbaLoader(request: typeof fetch = fetch, clock = Date.now) {
+export function createNbaLoader(request: typeof fetch = espnPublicFetch, clock = Date.now) {
   let current: PerformanceDay | undefined;
   let previous: PerformanceDay | undefined;
   let historyCheckedAt = 0;

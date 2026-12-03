@@ -13,6 +13,7 @@ import math
 import os
 from pathlib import Path
 import httpx
+from .public_feed import public_feed
 from .rankings import CATS, REQUIRED
 
 BASE = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/'
@@ -92,7 +93,7 @@ def load_calibration(snapshot, cache_path, request=None):
     with httpx.Client(timeout=8) as client:
         def get(url):
             if request: return request(url)
-            response = client.get(url); response.raise_for_status()
+            response = public_feed.get(url, _request=client.get)
             return response.json()
         dates = [start + timedelta(days=i) for i in range(29)]
         with ThreadPoolExecutor(max_workers=4) as executor:

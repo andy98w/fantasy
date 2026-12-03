@@ -1,3 +1,4 @@
+import { espnPublicFetch } from "./espn-public-fetch";
 import { z } from "zod";
 
 export type InjuryReport = {
@@ -34,7 +35,7 @@ export function normalizeInjuries(payload: unknown) {
 }
 
 // One bounded cache for the whole NBA feed, shared across player profiles.
-export function createInjuryLoader(request: typeof fetch = fetch, clock = Date.now) {
+export function createInjuryLoader(request: typeof fetch = espnPublicFetch, clock = Date.now) {
   let value: (ReturnType<typeof normalizeInjuries> & { fetchedAt: string }) | undefined;
   let expires = 0, pending: Promise<void> | undefined;
   return async (id: string, season: string): Promise<PlayerInjury> => {

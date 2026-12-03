@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { Player, Snapshot } from "@/lib/schema";
 import type { PlayerGames } from "@/lib/player-games";
 import { BOX_COLUMNS, type GameBoxscore } from "@/lib/game-boxscore";
-import { gameLabel, nbaDate, NBA_TIMEZONE, type TodayData, type NbaGame } from "@/lib/nba";
+import { sameNbaGame, gameLabel, nbaDate, NBA_TIMEZONE, type TodayData, type NbaGame } from "@/lib/nba";
 import { Button, Empty } from "../ui/primitives";
 import { SortableHeader, TableToolbar, TableEmpty, useTableControls } from "../ui/table-controls";
 import { Select } from "../ui/select";
@@ -43,14 +43,14 @@ export function PlayerRecentGames({ playerId, season, players, today, snapshot, 
   const opponentScore = boxGame && (home ? boxGame.away : boxGame.home).score;
   const boxResult = boxGame?.state === "final" && ownScore != null && opponentScore != null
     ? ownScore > opponentScore ? "W" : ownScore < opponentScore ? "L" : "T" : "—";
-  const logged = data?.games.find(row => row.game.id === boxGame?.id);
+  const logged = data?.games.find(row => boxGame && sameNbaGame(row.game, boxGame));
   const current = useBox ? {
     ...(boxGame.state === "final" && logged ? logged : {
       game: boxGame, opponent: `${home ? "vs" : "@"} ${(home ? boxGame.away : boxGame.home).abbrev}`,
       result: boxResult, stats: boxPlayer.stats,
     }), stale: !!gameBoxscore?.stale,
   } : dailyCurrent;
-  const history = dailyHistory.filter(row => row.game.id !== current?.game.id);
+  const history = dailyHistory.filter(row => !current || !sameNbaGame(row.game, current.game));
   const control = useTableControls(history.filter(row => result === "all" || row.result === result), {
     initialSort: { key: "date", descending: true },
     search: row => `${dateFormat.format(new Date(row.game.startsAt))} ${row.opponent} ${row.game.home.name} ${row.game.away.name} ${row.result}`,

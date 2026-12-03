@@ -25,7 +25,9 @@ export function BoxscoreTable({ team, box, players = [], showOnCourt = false, on
   const rostered = new Map(players.map(player => [player.id, player.percentRostered]));
   const statuses = new Map(players.map(player => [String(player.id), player.status]));
   const [role, setRole] = useState("all");
-  const control = useTableControls((box?.players ?? []).filter(player => role === "all" || (role === "starters" ? player.starter : role === "bench" ? !player.starter : !player.didNotPlay)), {
+  const lineupKnown = box?.players.every(player => player.starterKnown !== false) ?? true;
+  const effectiveRole = !lineupKnown && ["starters", "bench"].includes(role) ? "all" : role;
+  const control = useTableControls((box?.players ?? []).filter(player => effectiveRole === "all" || (effectiveRole === "played" ? !player.didNotPlay && parseFloat(player.stats.minutes) > 0 : effectiveRole === "starters" ? player.starter : !player.starter)), {
     search: player => `${player.name} ${statusText(statuses.get(String(player.id)) ?? "UNKNOWN")} ${player.didNotPlay ? "DNP " + player.reason : ""}`,
     value: (player, key) => key === "percentRostered" ? rostered.get(player.id) : key === "name" ? player.name : key === "status" ? statusText(statuses.get(String(player.id)) ?? "UNKNOWN") : player.didNotPlay ? null : statSortValue(player.stats[key]),
   });
@@ -33,11 +35,11 @@ export function BoxscoreTable({ team, box, players = [], showOnCourt = false, on
     <h3><NbaAvatar team={team} />{team.name}</h3>
     {!box?.players.length ? <Empty>Box score not available yet.</Empty> :
       <><TableToolbar label={`Search ${team.abbrev} players`} query={control.query} onQuery={control.setQuery}>
-        <Select label={`${team.abbrev} lineup`} value={role} onChange={setRole} options={[{ value: "all", label: "All players" }, { value: "starters", label: "Starters" }, { value: "bench", label: "Bench" }, { value: "played", label: "Played" }]} />
+        <Select label={`${team.abbrev} lineup`} value={effectiveRole} onChange={setRole} options={[{ value: "all", label: "All players" }, ...(lineupKnown ? [{ value: "starters", label: "Starters" }, { value: "bench", label: "Bench" }] : []), { value: "played", label: "Played" }]} />
       </TableToolbar><div className="table-scroll" tabIndex={0} role="region" aria-label={`${team.abbrev} player stats`}>
         <StickyTable className="data-table boxscore-table">
           <thead><tr><SortableHeader column="name" sort={control.sort} onSort={control.onSort} descending={false}>Player</SortableHeader><SortableHeader column="status" sort={control.sort} onSort={control.onSort} descending={false}>Current status</SortableHeader><SortableHeader column="percentRostered" sort={control.sort} onSort={control.onSort} title={ROSTERED_TITLE}>% rostered</SortableHeader>{BOX_COLUMNS.map(([key, label]) => <SortableHeader key={key} column={key} sort={control.sort} onSort={control.onSort} descending={key !== "turnovers"} title={key.includes("Made-") ? "Sort by makes, then attempts" : undefined}>{label}</SortableHeader>)}</tr></thead>
-          <tbody>{!control.rows.length ? <TableEmpty columns={BOX_COLUMNS.length + 3} /> : control.sort ? <BoxscoreGroup players={control.rows} statuses={statuses} rostered={rostered} showOnCourt={showOnCourt} onPlayer={onPlayer} /> : [true, false].map((starter) => {
+          <tbody>{!control.rows.length ? <TableEmpty columns={BOX_COLUMNS.length + 3} /> : control.sort || !lineupKnown ? <BoxscoreGroup players={control.rows} statuses={statuses} rostered={rostered} showOnCourt={showOnCourt} onPlayer={onPlayer} /> : [true, false].map((starter) => {
             const players = control.rows.filter((player) => player.starter === starter);
             return players.length > 0 && <BoxscoreGroup key={String(starter)} players={players} statuses={statuses} rostered={rostered} showOnCourt={showOnCourt} onPlayer={onPlayer} label={starter ? "Starters" : "Bench"} />;
           })}</tbody>
@@ -51,7 +53,7 @@ function BoxscoreGroup({ players, statuses, rostered, label, showOnCourt, onPlay
   return <>
     {label && <tr className="boxscore-group"><th colSpan={BOX_COLUMNS.length + 3} scope="rowgroup">{label}</th></tr>}
     {players.map((player) => <tr key={player.id} className={player.didNotPlay ? "boxscore-dnp" : undefined}>
-      <th scope="row"><span className="boxscore-player">{onPlayer ? <button type="button" className="boxscore-profile-link" aria-label={`View ${player.name} player details`} aria-haspopup="dialog" onClick={event => onPlayer(player, event.currentTarget)}><PlayerAvatar player={player} /><span>{player.name}</span></button> : <><PlayerAvatar player={player} /><span>{player.name}</span></>}{showOnCourt && player.onCourt && <span className="on-court-badge">On court</span>}</span></th>
+      <th scope="row"><span className="boxscore-player">{onPlayer && player.id > 0 ? <button type="button" className="boxscore-profile-link" aria-label={`View ${player.name} player details`} aria-haspopup="dialog" onClick={event => onPlayer(player, event.currentTarget)}><PlayerAvatar player={player} /><span>{player.name}</span></button> : <><PlayerAvatar player={player} /><span>{player.name}</span></>}{showOnCourt && player.onCourt && <span className="on-court-badge">On court</span>}</span></th>
       <td><PlayerStatus status={statuses.get(String(player.id))} /></td>
       <td><RosteredPercent value={rostered.get(player.id)} /></td>
       {player.didNotPlay ? <td colSpan={BOX_COLUMNS.length} className="boxscore-reason">DNP{player.reason ? ` · ${player.reason.toLowerCase()}` : ""}</td>
@@ -133,6 +135,7 @@ export function GameDialog({ game: initialGame, snapshot, today, onClose }: { ga
       <Tabs label="Game details" value={view} onChange={setView} options={[{ value: "box", label: "Box score" }, { value: "plays", label: "Play-by-play" }]} />
       {view === "box" && <Tabs label="Box score team" value={teamSide} onChange={setTeamSide} options={[{ value: "away", label: game.away.abbrev }, { value: "home", label: game.home.abbrev }]} />}
     </div>
+    {data?.source === "api-nba" && <p className="today-stale">API-NBA · Updated {new Date(data.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}
     {error && <p className="today-stale" role="status">{data ? "Game data may be out of date. Reconnecting…" : "Game data unavailable. Retrying…"}</p>}
     {view === "plays" ? loading ? <Empty>Loading play-by-play…</Empty> : <PlayByPlay key={game.id} report={data?.playByPlay} game={game} /> : <>
     {loading ? <Empty>Loading box score…</Empty>

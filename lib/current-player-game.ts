@@ -1,4 +1,4 @@
-import { nbaAbbrev, nbaDate, type TodayData } from "./nba";
+import { sameNbaGame, nbaAbbrev, nbaDate, type TodayData } from "./nba";
 import type { Player } from "./schema";
 import type { PlayerGame } from "./player-games";
 
@@ -8,7 +8,7 @@ export function playerGameHistory(player: Pick<Player, "id" | "nbaTeam">, histor
     ["live", "final", "suspended"].includes(g.state) &&
     [g.home.abbrev, g.away.abbrev].some(team => nbaAbbrev(team) === nbaAbbrev(player.nbaTeam)));
   if (!game) return { current: null, history };
-  const logged = history.find(row => row.game.id === game.id);
+  const logged = history.find(row => sameNbaGame(row.game, game));
   const line = today?.performances?.find(row => row.playerId === player.id && row.gameId === game.id);
   // No row in either source doesn't establish participation in a completed game.
   if (game.state === "final" && !line && !logged) return { current: null, history };
@@ -37,6 +37,6 @@ export function playerGameHistory(player: Pick<Player, "id" | "nbaTeam">, histor
   };
   return {
     current: { ...row, stale: today?.status !== "ready" || today?.boxscoreStatus === "error" },
-    history: history.filter(row => row.game.id !== game.id),
+    history: history.filter(row => !sameNbaGame(row.game, game)),
   };
 }

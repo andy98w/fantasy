@@ -1,5 +1,5 @@
 import { CATEGORIES, type ForecastSchedule, type Matchup, type Player, type Snapshot } from "./schema";
-import { nbaAbbrev, nbaDate, type TodayData } from "./nba";
+import { sameNbaGame, nbaAbbrev, nbaDate, type TodayData } from "./nba";
 import { compareCategories, weekSides } from "./season";
 import { buildOutlook, OUTLOOK_MODEL, type Outlook, type OutlookContext } from "./outlook";
 import { availabilityReason, isUncertain, type AvailabilityScenario } from "./availability";
@@ -146,7 +146,7 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
       let player = sourcePlayer;
       const game = gameFor(player);
       if (!game) continue;
-      const liveState = day === date ? today?.games.find(g => g.id === game.id) : undefined;
+      const liveState = day === date ? today?.games.find(g => sameNbaGame(g, game)) : undefined;
       const locked = current && day === date && (Date.parse(game.startsAt) <= now || (liveState && ["live", "final"].includes(liveState.state)));
       // Started games belong to the dated lineup, even after ownership changes.
       if (locked && dailyRoster) {
@@ -161,7 +161,7 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
         result.exclusions.push({ playerId: player.id, date: day, reason: player.slot === "IR" && options.activatedPlayerIds && !options.activatedPlayerIds.includes(player.id) ? "IR: not selected for activation" : availabilityReason(player) });
       }
       if (player.slot === "IR" && !available) continue;
-      const live = day === date ? today?.games.find(g => g.id === game.id) : undefined;
+      const live = day === date ? today?.games.find(g => sameNbaGame(g, game)) : undefined;
       if (live && ["postponed", "cancelled", "suspended"].includes(live.state)) continue;
       const started = day === date && (Date.parse(game.startsAt) <= now || (live && ["live", "final"].includes(live.state)));
       if (started && current) {

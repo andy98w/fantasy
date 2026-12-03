@@ -1,5 +1,3 @@
 import "server-only";
-import { createNbaLoader } from "./nba-loader";
-
-const globalCache = globalThis as unknown as { nbaLoader?: ReturnType<typeof createNbaLoader> };
-export const loadToday = globalCache.nbaLoader ??= createNbaLoader();
+import { nbaProviders } from "./nba-provider-data";
+export const loadToday = nbaProviders.today;

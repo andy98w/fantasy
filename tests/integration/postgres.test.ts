@@ -117,3 +117,35 @@ test('Power history selects daily Pacific captures, isolates leagues and retains
     await pool.end(); await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.end();
   }
 });
+
+test('API-NBA shared quota survives instances, caps failures, resets by UTC day and retains cache', async () => {
+  const { PostgresNbaBudget } = await import('../../lib/api-nba-store');
+  const admin = new Pool({ connectionString: url });
+  const schema = `test_${randomUUID().replaceAll('-', '')}`;
+  await admin.query(`CREATE SCHEMA ${schema}`);
+  const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` });
+  const second = new Pool({ connectionString: url, options: `-c search_path=${schema}` });
+  try {
+    const a = new PostgresNbaBudget(pool, 'account'), b = new PostgresNbaBudget(second, 'account');
+    await Promise.all([a.read('/games?id=1'), b.read('/games?id=1')]);
+    const claims = await Promise.all([a.claim('/games?id=1', 1000, 90), b.claim('/games?id=1', 1000, 90)]);
+    assert.equal(claims.filter(Boolean).length, 1);
+    assert.equal((await pool.query('SELECT used FROM nba_api_budget')).rows[0].used, 1);
+    assert.equal(await b.claim('/games?id=2', 1000, 90), false, 'global minute throttle');
+    await a.save('/games?id=1', { errors: [], response: [] });
+    assert.deepEqual((await b.read('/games?id=1'))?.payload, { errors: [], response: [] });
+    await pool.query("UPDATE nba_api_budget SET used=90,last_request=now()-interval '1 minute'");
+    assert.equal(await b.claim('/games?id=3', 1000, 90), false, 'daily cap');
+    await pool.query("UPDATE nba_api_budget SET day=(now() AT TIME ZONE 'UTC')::date-1");
+    assert.equal(await b.claim('/games?id=3', 1000, 90), true);
+    assert.equal((await pool.query('SELECT used FROM nba_api_budget')).rows[0].used, 1);
+    await pool.query("UPDATE nba_api_budget SET last_request=now()-interval '1 minute'");
+    await a.cooldown(60_000);
+    assert.equal(await b.claim('/games?id=4', 1000, 90), false, 'cross-instance cooldown');
+    // A request that fails after reservation remains charged; clearing its lease cannot refund it.
+    assert.equal((await pool.query('SELECT used FROM nba_api_budget')).rows[0].used, 1);
+  } finally {
+    await pool.end(); await second.end();
+    await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.end();
+  }
+});

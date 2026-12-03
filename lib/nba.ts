@@ -27,6 +27,15 @@ export type TodayData = PerformanceDay & { performerDay?: PerformanceDay };
 export function nbaDate(now: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: NBA_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
+/** Match the same fixture across providers without treating their numeric IDs as interchangeable. */
+export function sameNbaGame(a: { id: string; startsAt: string; home: NbaTeam | string; away: NbaTeam | string }, b: { id: string; startsAt: string; home: NbaTeam | string; away: NbaTeam | string }) {
+  if (a.id === b.id) return true;
+  if (a.id.startsWith("apinba-") === b.id.startsWith("apinba-")) return false;
+  const code = (team: NbaTeam | string) => nbaAbbrev(typeof team === "string" ? team : team.abbrev);
+  return code(a.home) === code(b.home) && code(a.away) === code(b.away)
+    && nbaDate(new Date(a.startsAt)) === nbaDate(new Date(b.startsAt));
+}
+
 export function nextDate(date: string): string {
   return new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 }

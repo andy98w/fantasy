@@ -617,3 +617,11 @@ API-NBA now reuses verified pregame schedules for up to six hours, expiring at t
 Daily stats failures now go directly to ESPN fallback rather than making a duplicate API-NBA attempt first. All traffic still shares the persistent 90-request/day cap, request gap, per-key leases and coalescing. Browser polling reads shared caches and does not imply an upstream request per visitor. No background bulk history refresh was added.
 
 Regression tests verify idle reuse, pre-tip/tip deadlines, live/final refreshes, empty feeds, unchanged stats TTL, and a single failed provider attempt before fallback. Previous images/Tomorrow release 03fdc19 passed exact-commit CI and deployed successfully; hosted Tomorrow returned all three Dec 3 games with team logo URLs.
+
+## December 3 — consistent cached game scores
+
+The API-NBA day feed could overwrite newer per-game metadata, leaving the League sidebar behind the game dialog (observed WAS–MIA 20–17 versus 62–51). Metadata now keeps the newest original fetch timestamp and reconciles date/per-game responses through the shared PostgreSQL cache across web workers. These reads do not make provider requests or reserve quota. Daily performance responses also reuse the game metadata returned by successful box-score loads, including ESPN fallback. An empty unrelated UTC feed no longer ages a game's timestamp. Cache errors retain the available feed; shared entries older than 24 hours are excluded.
+
+This corrects snapshot consistency, not the free-tier refresh cadence: live player stats still refresh hourly and game metadata on its configured schedule. Do not describe cached scores as real-time or promise that independently fetched metadata and stats are atomic. The screenshot's displayed player points summed correctly to its cached score; it was delayed, not evidence of incorrect player arithmetic.
+
+Validation: 266 app tests, TypeScript, production build and standalone smoke passed. Regression coverage checks older-feed rollback, shared-worker metadata reuse, fallback scoreboard reconciliation and invalid/expired caches without extra provider calls. PostgreSQL integration adds cross-instance bulk-read/account isolation and unchanged quota assertions; exact-commit CI verifies these before release.

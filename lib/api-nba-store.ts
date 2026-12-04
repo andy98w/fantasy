@@ -35,6 +35,12 @@ export class PostgresNbaBudget implements NbaBudgetStore {
     const row = result.rows[0];
     return row?.payload && row.fetched_at ? { payload: row.payload, fetchedAt: new Date(row.fetched_at).getTime() } : null;
   }
+  async readMany(keys: string[]): Promise<Map<string, NbaCache>> {
+    if (!keys.length) return new Map();
+    await this.init();
+    const result = await this.pool.query("SELECT key, payload, fetched_at FROM nba_api_cache WHERE account=$1 AND key=ANY($2::text[]) AND payload IS NOT NULL AND fetched_at IS NOT NULL", [this.account, keys]);
+    return new Map(result.rows.map(row => [row.key, { payload: row.payload, fetchedAt: new Date(row.fetched_at).getTime() }]));
+  }
   async claim(key: string, ttl: number, limit: number) {
     await this.init();
     const client = await this.pool.connect();
@@ -78,6 +84,19 @@ function scheduleCacheTtl(path: string, cached: NbaCache, base: number) {
     if (untilTip > -6 * 3_600_000) return untilTip > 0 ? Math.min(15 * 60_000, untilTip) : 15 * 60_000;
     return base;
   } catch { return base; }
+}
+/** Cross-worker cache reconciliation, with no HTTP requests or quota reservations. */
+export async function readCachedNbaGames(store: Pick<PostgresNbaBudget, "readMany">, paths: string[], clock = Date.now): Promise<CachedNba[]> {
+  const keys = paths.filter(path => /^\/games\?(date=\d{4}-\d{2}-\d{2}|id=\d+)$/.test(path));
+  const cached = await store.readMany(keys);
+  return [...cached.entries()].flatMap(([path, entry]) => {
+    const age = clock() - entry.fetchedAt;
+    if (age > 86_400_000) return [];
+    try {
+      return [{ rows: apiNbaResponse(entry.payload).response, fetchedAt: new Date(entry.fetchedAt).toISOString(),
+        stale: age >= scheduleCacheTtl(path, entry, path.includes("date=") ? 2 * 3_600_000 : 3_600_000) }];
+    } catch { return []; }
+  });
 }
 export function createApiNbaRequest(key: string, store: NbaBudgetStore, request: typeof fetch = fetch, clock = Date.now) {
   const pending = new Map<string, Promise<CachedNba>>();

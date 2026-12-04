@@ -134,6 +134,11 @@ test('API-NBA shared quota survives instances, caps failures, resets by UTC day 
     assert.equal(await b.claim('/games?id=2', 1000, 90), false, 'global minute throttle');
     await a.save('/games?id=1', { errors: [], response: [] });
     assert.deepEqual((await b.read('/games?id=1'))?.payload, { errors: [], response: [] });
+    const shared = await b.readMany(['/games?id=1', '/games?id=2']);
+    assert.deepEqual([...shared.keys()], ['/games?id=1']);
+    assert.deepEqual(shared.get('/games?id=1')?.payload, { errors: [], response: [] });
+    assert.equal((await new PostgresNbaBudget(second, 'other-account').readMany(['/games?id=1'])).size, 0);
+    assert.equal((await pool.query('SELECT used FROM nba_api_budget WHERE account=$1', ['account'])).rows[0].used, 1, 'cache reconciliation spends no quota');
     await pool.query("UPDATE nba_api_budget SET used=90,last_request=now()-interval '1 minute'");
     assert.equal(await b.claim('/games?id=3', 1000, 90), false, 'daily cap');
     await pool.query("UPDATE nba_api_budget SET day=(now() AT TIME ZONE 'UTC')::date-1");

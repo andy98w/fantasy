@@ -178,3 +178,55 @@ test("schedule requests reuse idle/final feeds but wake before tip-off", async (
   cache.set(statsPath, { payload: { errors: [], response: [row, homeRow] }, fetchedAt: now - 2 * hour });
   await request(statsPath, hour); assert.equal(calls, 8);
 });
+
+test("newer box metadata survives older day feeds across workers without extra API calls", async () => {
+  const old = "2026-12-03T03:00:00.000Z";
+  const fresh = { ...rawGame, scores: { home: { points: 90 }, visitors: { points: 88 } } };
+  const calls: string[] = [];
+  const errorDay: PerformanceDay = { date: "2026-12-02", fetchedAt: null, status: "error", games: [] };
+  let shared = true;
+  const provider = createNbaProvider({ clock: () => Date.parse(at), players: async () => identities,
+    api: async path => { calls.push(path); return { rows: path.includes("statistics") ? [row, homeRow] : path.includes("2026-12-02") ? [] : [rawGame], fetchedAt: old, stale: false }; },
+    cachedGames: async paths => shared && paths.includes("/games?id=42") ? [{ rows: [fresh], fetchedAt: at, stale: false }] : [],
+    espnDay: async () => errorDay, espnToday: async () => errorDay, espnBox: async () => { throw new Error("blocked"); } });
+  const day = await provider.scoreboard("2026-12-02");
+  assert.equal(day.games[0].home.score, 90);
+  assert.equal(day.fetchedAt, at, "empty older UTC feed must not age the game's timestamp");
+  assert.equal((await provider.boxscore(game.id)).game.home.score, 90);
+  shared = false;
+  assert.equal((await provider.scoreboard("2026-12-02")).games[0].home.score, 90, "older feed must not overwrite newer metadata");
+  assert.equal(calls.filter(path => path.startsWith("/games?id=")).length, 0);
+});
+
+test("box scores reuse newer shared day metadata and daily fallback updates sidebar scores", async () => {
+  const old = "2026-12-03T03:00:00.000Z";
+  const fresh = { ...rawGame, scores: { home: { points: 90 }, visitors: { points: 88 } } };
+  const errorDay: PerformanceDay = { date: "2026-12-02", fetchedAt: null, status: "error", games: [] };
+  const provider = createNbaProvider({ clock: () => Date.parse(at), players: async () => identities,
+    api: async path => { assert.ok(path.includes("statistics")); return { rows: [row, homeRow], fetchedAt: at, stale: false }; },
+    cachedGames: async paths => [{ rows: [paths[0].includes("id=") ? rawGame : fresh], fetchedAt: paths[0].includes("id=") ? old : at, stale: false }],
+    espnDay: async () => errorDay, espnToday: async () => errorDay, espnBox: async () => { throw new Error("blocked"); } });
+  assert.equal((await provider.boxscore(game.id)).game.home.score, 90);
+  const espnGame = { ...apiNbaGames([fresh])[0], id: "401234567" };
+  const fallback = createNbaProvider({ clock: () => Date.parse(at), players: async () => identities,
+    api: async path => { if (path.includes("statistics")) throw new Error("quota"); return { rows: [rawGame], fetchedAt: old, stale: false }; },
+    espnDay: async date => ({ date, games: [espnGame], fetchedAt: at, status: "ready" }),
+    espnToday: async () => errorDay, espnBox: async () => ({ ...apiNbaBox([row, homeRow], game, identities, at).box, game: espnGame }) });
+  assert.equal((await fallback.today()).games[0].home.score, 90);
+});
+
+test("shared metadata reads exclude expired and malformed caches without reserving API quota", async () => {
+  const { readCachedNbaGames } = await import("../lib/api-nba-store");
+  const now = Date.parse(at);
+  const result = await readCachedNbaGames({ readMany: async keys => {
+    assert.deepEqual(keys, ["/games?id=42", "/games?date=2026-12-02", "/games?id=43"]);
+    return new Map([
+      [keys[0], { payload: { errors: [], response: [rawGame] }, fetchedAt: now - 30 * 60_000 }],
+      [keys[1], { payload: { errors: [], response: [rawGame] }, fetchedAt: now - 25 * 3_600_000 }],
+      [keys[2], { payload: { errors: { requests: "quota" }, response: [] }, fetchedAt: now }],
+    ]);
+  } }, ["/games?id=42", "/games?date=2026-12-02", "/games?id=43", "/players/statistics?game=42"], () => now);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].stale, false);
+  assert.equal(result[0].fetchedAt, new Date(now - 30 * 60_000).toISOString());
+});

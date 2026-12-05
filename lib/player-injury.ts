@@ -6,7 +6,7 @@ export type InjuryReport = {
   reportedAt: string | null; summary: string; report: string; reevaluation: boolean;
   source: string; url: string;
 };
-export type PlayerInjury = { report: InjuryReport | null; fetchedAt: string; stale: boolean };
+export type PlayerInjury = { report: InjuryReport | null; fetchedAt: string; stale: boolean; limited?: boolean };
 const reportSchema = z.object({
   status: z.string(), date: z.string().optional(), shortComment: z.string().default(""), longComment: z.string().default(""),
   athlete: z.object({ links: z.array(z.object({ href: z.string() })), notes: z.object({ items: z.array(z.object({ source: z.string().optional() })) }).optional() }),

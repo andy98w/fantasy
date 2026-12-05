@@ -13,8 +13,8 @@ export const BOX_COLUMNS = [
 ] as const;
 export type BoxPlayer = { id: number; name: string; starter: boolean; starterKnown?: boolean; onCourt?: boolean; didNotPlay: boolean; reason: string; stats: Record<string, string> };
 export type BoxTeam = { id: string; players: BoxPlayer[]; totals: Record<string, string> };
-export type GameBoxscore = { game: NbaGame; teams: BoxTeam[]; fetchedAt: string; stale: boolean; source?: "api-nba" | "espn"; shotReport?: ShotReport; playByPlay?: PlayByPlayReport };
-export const validGameId = (id: string) => /^(?:\d{6,12}|apinba-[1-9]\d{0,11})$/.test(id);
+export type GameBoxscore = { game: NbaGame; teams: BoxTeam[]; fetchedAt: string; stale: boolean; source?: "api-nba" | "espn" | "nba"; shotReport?: ShotReport; playByPlay?: PlayByPlayReport };
+export const validGameId = (id: string) => /^(?:\d{6,12}|apinba-[1-9]\d{0,11}|nba-\d{10})$/.test(id);
 
 const summarySchema = z.object({
   header: z.object({

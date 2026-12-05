@@ -30,7 +30,8 @@ export function nbaDate(now: Date): string {
 /** Match the same fixture across providers without treating their numeric IDs as interchangeable. */
 export function sameNbaGame(a: { id: string; startsAt: string; home: NbaTeam | string; away: NbaTeam | string }, b: { id: string; startsAt: string; home: NbaTeam | string; away: NbaTeam | string }) {
   if (a.id === b.id) return true;
-  if (a.id.startsWith("apinba-") === b.id.startsWith("apinba-")) return false;
+  const provider = (id: string) => id.startsWith("apinba-") ? "api" : id.startsWith("nba-") ? "nba" : "espn";
+  if (provider(a.id) === provider(b.id)) return false;
   const code = (team: NbaTeam | string) => nbaAbbrev(typeof team === "string" ? team : team.abbrev);
   return code(a.home) === code(b.home) && code(a.away) === code(b.away)
     && nbaDate(new Date(a.startsAt)) === nbaDate(new Date(b.startsAt));

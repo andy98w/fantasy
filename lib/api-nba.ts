@@ -13,9 +13,10 @@ const teamLogo = (code: string) => logoCodes[nbaAbbrev(code)]
   ? `https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/${logoCodes[nbaAbbrev(code)]}.png` : null;
 export type ApiNbaResponse = { response: unknown[] };
 export function apiNbaResponse(payload: unknown): ApiNbaResponse {
-  const data = z.object({ errors: z.union([z.array(z.unknown()), z.record(z.string(), z.unknown())]), response: z.array(z.unknown()) }).parse(payload);
+  const data = z.object({ errors: z.union([z.array(z.unknown()), z.record(z.string(), z.unknown())]), results: z.number().int().nonnegative().optional(), response: z.array(z.unknown()) }).parse(payload);
   // API-Sports also returns quota/authentication errors with HTTP 200.
   if (Object.keys(data.errors).length) throw new Error("API-NBA returned an error");
+  if (data.results !== undefined && data.results !== data.response.length) throw new Error("Truncated API-NBA response");
   return data;
 }
 const teamSchema = z.object({ id: z.number().int().positive(), name: z.string().min(1), code: z.string().min(1) });

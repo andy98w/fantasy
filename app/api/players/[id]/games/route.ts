@@ -1,6 +1,5 @@
-import { createPlayerGamesLoader, validPlayerGamesRequest } from "@/lib/player-games";
-const shared = globalThis as typeof globalThis & { playerGamesLoader?: ReturnType<typeof createPlayerGamesLoader> };
-const load = shared.playerGamesLoader ??= createPlayerGamesLoader();
+import { validPlayerGamesRequest } from "@/lib/player-games";
+import { loadPlayerGames as load } from "@/lib/player-fallback-data";
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const season = new URL(request.url).searchParams.get("season") ?? "";

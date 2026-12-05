@@ -25,7 +25,8 @@ export function PlayerInjuryOutlook({ playerId, season, status }: { playerId: nu
       : !report ? <p>Return date unknown.</p> : <>
         <div className="injury-outlook-meta"><span>{report.status}{report.injury ? ` · ${report.injury}` : ""}</span><strong className="injury-return-date">{report.estimatedReturn ? `${past ? "Past estimate" : "Est. return"}: ${day.format(new Date(`${report.estimatedReturn}T12:00:00Z`))}` : "Return date unknown"}</strong></div>
         {report.summary && <p>{report.summary}</p>}
-        <div className="injury-outlook-meta"><a href={report.url} target="_blank" rel="noopener noreferrer">{report.source}{report.source !== "ESPN" ? " / ESPN" : ""}{report.reportedAt ? ` · ${updated.format(new Date(report.reportedAt))}` : ""} ↗</a></div>
+        <div className="injury-outlook-meta"><a href={report.url} target="_blank" rel="noopener noreferrer">{report.source}{report.reportedAt ? ` · ${updated.format(new Date(report.reportedAt))}` : ""} ↗</a></div>
+        {data.limited && <p className="today-stale">Detailed injury report unavailable; showing roster status and recent news.</p>}
         {data.stale && <p className="today-stale" role="status">Saved report. <Button variant="quiet" onClick={() => setRetry(n => n + 1)}>Retry</Button></p>}
       </>}
   </section>;

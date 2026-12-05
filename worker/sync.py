@@ -24,6 +24,7 @@ from .retention import retention_days, prune_snapshots
 from .daily_calibration import load_calibration
 from .recap import load_recap_rosters
 from .battle_performance import update_performance
+from .public_history import load_archive, archive_calibration
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -104,8 +105,14 @@ def run(args):
                 try:
                     snapshot['dailyCalibration'] = load_calibration(snapshot, path.parent / 'daily-calibration-cache.json')
                 except Exception:
-                    # Optional analytics must never prevent fresh roster/score imports.
                     snapshot['dailyCalibration'] = None
+                if snapshot['dailyCalibration'] is None:
+                    try:
+                        snapshot['dailyCalibration'] = archive_calibration(snapshot, load_archive(connection, snapshot))
+                    except Exception:
+                        snapshot['dailyCalibration'] = None
+                if snapshot['dailyCalibration'] is None:
+                    # Optional analytics must never prevent fresh roster/score imports.
                     snapshot['warnings'].append('Daily performance calibration unavailable; worst-performance rankings withheld.')
                 snapshot['matchupHistory']=history
                 snapshot['historySyncError']=history_error

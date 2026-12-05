@@ -19,21 +19,24 @@ from .rankings import REQUIRED
 ZONE = ZoneInfo('America/Los_Angeles')
 _LOG_CACHE = {}
 
-def load_logs(ids, season):
+def load_logs(ids, season, fallback=None):
     logs = {}
     for pid in ids:
         key = (pid, season)
         cached = _LOG_CACHE.get(key)
         if cached and cached[0] > time.time():
-            logs[pid] = cached[1]
+            logs[pid] = cached[1] if cached[1] is not None else (fallback or {}).get(pid)
             continue
         try:
             response = public_feed.get(f'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/{pid}/gamelog', params={'season': season}, timeout=10)
             value = normalize_games(response.json(), season)
         except Exception:
-            logs[pid] = None
+            logs[pid] = (fallback or {}).get(pid)
             _LOG_CACHE[key] = (time.time() + 900, None)
             # Stop this batch and defer all unknown histories, never score them as zero.
+            for remaining in ids:
+                if remaining not in logs and remaining in (fallback or {}):
+                    logs[remaining] = fallback[remaining]
             break
         _LOG_CACHE[key] = (time.time() + 21600, value)
         logs[pid] = value
@@ -145,7 +148,8 @@ def update_performance(conn, snapshot, now=None, fetch_logs=None):
             try: logs[pid] = fetch_logs(pid, season)
             except Exception: logs[pid] = None
     else:
-        logs = load_logs(ids, season)
+        from .public_history import load_archive, archive_logs
+        logs = load_logs(ids, season, archive_logs(snapshot, load_archive(conn, snapshot, now)))
     # Each trade can progress independently; unavailable logs never mean zeros.
     for trade,end in sorted(pending,key=lambda item:(item[1],item[0]['id'])):
         if any(logs.get(m['playerId']) is None for m in trade['moves']):

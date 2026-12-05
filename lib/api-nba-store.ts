@@ -8,7 +8,7 @@ export interface NbaBudgetStore {
   read(key: string): Promise<NbaCache | null>;
   claim(key: string, ttl: number, limit: number): Promise<boolean>;
   save(key: string, payload: unknown): Promise<void>;
-  cooldown(milliseconds: number): Promise<void>;
+  cooldown(milliseconds: number, key?: string): Promise<void>;
 }
 /** Shared quota reservations are committed before HTTP, so failures and crashes count too. */
 export class PostgresNbaBudget implements NbaBudgetStore {
@@ -60,7 +60,11 @@ export class PostgresNbaBudget implements NbaBudgetStore {
       await client.query("COMMIT"); return true;
     } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
   }
-  async cooldown(milliseconds: number) {
+  async cooldown(milliseconds: number, key?: string) {
+    if (key) {
+      await this.pool.query("UPDATE nba_api_cache SET lease_until=GREATEST(COALESCE(lease_until,now()),now()+$3*interval '1 millisecond') WHERE account=$1 AND key=$2", [this.account, key, milliseconds]);
+      return;
+    }
     await this.pool.query("UPDATE nba_api_budget SET blocked_until=GREATEST(COALESCE(blocked_until,now()),now()+$2*interval '1 millisecond') WHERE account=$1", [this.account, milliseconds]);
   }
   async save(key: string, payload: unknown) {
@@ -123,7 +127,12 @@ export function createApiNbaRequest(key: string, store: NbaBudgetStore, request:
         const payload: unknown = await response.json();
         let data;
         try { data = apiNbaResponse(payload); } catch {
-          await store.cooldown(3_600_000);
+          // A season entitlement denial is specific to this query, not a
+          // rate limit on otherwise available date/game endpoints.
+          const errors = (payload as { errors?: Record<string, unknown> } | null)?.errors;
+          const seasonDenied = path.includes("?season=") && errors && Object.keys(errors).length === 1
+            && typeof errors.plan === "string" && /not have access to this season/i.test(errors.plan);
+          await store.cooldown(seasonDenied ? 86_400_000 : 3_600_000, seasonDenied ? path : undefined);
           throw new Error("API-NBA returned an error");
         }
         await store.save(path, payload);

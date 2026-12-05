@@ -20,7 +20,7 @@ def test_denial_cooldown_recovery_and_retry_after():
     with pytest.raises(httpx.HTTPStatusError): feed.get('https://example.com/gamelog')
     now[0] = 3600
     assert feed.get('https://example.com/scoreboard').status_code == 200
-    assert feed.failures == 0
+    assert feed.states["example.com"]["failures"] == 0
 
 
 def test_trade_history_batch_stops_on_failure_and_reuses_good_logs(monkeypatch):
@@ -38,4 +38,16 @@ def test_trade_history_batch_stops_on_failure_and_reuses_good_logs(monkeypatch):
     again = battles.load_logs([1, 2, 3], 2027)
     assert again[1] == logs[1]
     assert again[2] is None
+    assert len(calls) == 2
+
+
+def test_denial_does_not_block_independent_history_host():
+    calls = []
+    def request(url, **kwargs):
+        calls.append(url)
+        return httpx.Response(403 if 'site.api.' in url else 200, request=httpx.Request('GET', url))
+    feed = PublicFeed(request)
+    with pytest.raises(httpx.HTTPStatusError): feed.get('https://site.api.espn.com/scoreboard')
+    assert feed.get('https://site.web.api.espn.com/gamelog').status_code == 200
+    with pytest.raises(RuntimeError): feed.get('https://site.api.espn.com/summary')
     assert len(calls) == 2

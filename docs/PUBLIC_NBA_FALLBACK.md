@@ -21,6 +21,8 @@ The web process persists this archive in `public_nba_resources` under `history:<
 
 The archive records actual game times and historical team membership. A unique full name can track a player across NBA trades; abbreviated names still require the adapter's conservative current-team match. Final games must reconcile player points with both team scores. Missing/invalid statistics, mismatched seasons, duplicate identities and overdue unfinished fixtures remain incomplete. Player histories must meet independently imported game counts; unavailable histories never become zero production. Calibration retains its 28-day window, two-day exclusion, 300-player-game/seven-date minimum and current reference pool. Trade reviews defer on incomplete archives.
 
+Future NBA Cup fixtures with undetermined opponents do not invalidate the season archive. A request for a day containing those fixtures remains unavailable rather than claiming an empty schedule.
+
 Historical fallback includes regular-season games. ESPN remains the source for postseason histories. Injury fallback uses the current authenticated fantasy-roster status and previously collected recent headlines; it explicitly lacks a detailed report or return estimate. News already has independent ESPN/RotoWire ingestion and retained headlines. Authenticated fantasy ownership, lineups, transactions, matchup results and league settings remain ESPN-only because public NBA providers cannot replace private league data.
 
 ## Limits and storage
@@ -37,3 +39,13 @@ Regression tests cover provider order, verified empty schedules, persisted cross
 Direct NBA.com CDN probes from the development environment returned HTTP 403, including the standard library headers; the stats endpoint timed out. These findings do not establish Railway's access. Verify the exact release's CI, web and worker deployments, API-NBA bulk coverage, archive creation and the next worker import before claiming historical features are restored. Do not promise real-time API-NBA data or complete injury reports.
 
 Provider references: [API-NBA endpoint guide](https://www.api-football.com/news/post/how-to-get-started-with-api-nba-the-complete-beginners-guide), [NBA live endpoint schemas](https://github.com/swar/nba_api/tree/master/src/nba_api/live/nba/endpoints), [NBA API endpoint guide](https://github.com/swar/nba_api/blob/master/docs/nba_api/stats/endpoint_guide.md).
+
+## Production verification follow-up — December 4
+
+PR #1 was merged at `629efcb` and deployed to both Railway services. The first live check found three issues that fixture tests had missed:
+
+- The NBA season schedule includes future Cup placeholders with team ID zero. These must be set aside for historical processing while keeping their dates explicitly unresolved.
+- `site.api.espn.com` returned 403 while `site.web.api.espn.com` player history returned 200. Public ESPN cooldowns now isolate hosts in both web and worker.
+- The API-NBA key's free plan rejected `season=2026` (its response allowed only 2022–2024). This entitlement error now cools only the rejected query for 24 hours; it must not pause available date/game requests. Quota/authentication/general provider errors retain the shared account cooldown and all attempted calls still consume budget.
+
+Railway probes with the application's NBA headers successfully returned the 2026–27 schedule and 7,201 LeagueGameLog rows. These provider probes are not by themselves proof of successful normalization, archive creation or worker calibration; verify the follow-up deployment before claiming recovery.

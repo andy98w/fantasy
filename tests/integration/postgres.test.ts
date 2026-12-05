@@ -164,10 +164,15 @@ test('API-NBA shared quota survives instances, caps failures, resets by UTC day 
     assert.equal(await b.claim('/games?id=3', 1000, 90), true);
     assert.equal((await pool.query('SELECT used FROM nba_api_budget')).rows[0].used, 1);
     await pool.query("UPDATE nba_api_budget SET last_request=now()-interval '1 minute'");
+    await a.cooldown(86_400_000, '/games?id=3');
+    await pool.query("UPDATE nba_api_cache SET lease_until=lease_until-interval '2 minutes' WHERE key='/games?id=3'");
+    assert.equal(await b.claim('/games?id=3', 1000, 90), false, 'query denial survives the original one-minute lease');
+    assert.equal(await b.claim('/games?id=4', 1000, 90), true, 'query denial does not block other endpoints');
+    await pool.query("UPDATE nba_api_budget SET last_request=now()-interval '1 minute'");
     await a.cooldown(60_000);
-    assert.equal(await b.claim('/games?id=4', 1000, 90), false, 'cross-instance cooldown');
-    // A request that fails after reservation remains charged; clearing its lease cannot refund it.
-    assert.equal((await pool.query('SELECT used FROM nba_api_budget')).rows[0].used, 1);
+    assert.equal(await b.claim('/games?id=5', 1000, 90), false, 'cross-instance cooldown');
+    // Failed reservations stay charged, including the denied query.
+    assert.equal((await pool.query('SELECT used FROM nba_api_budget')).rows[0].used, 2);
   } finally {
     await pool.end(); await second.end();
     await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.end();

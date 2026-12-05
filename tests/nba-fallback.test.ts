@@ -121,3 +121,16 @@ test("missing game details try NBA without spending API-NBA quota; stale primary
   assert.equal((await provider.boxscore(espnGame.id)).source,"nba");assert.equal(calls,0);
   primary.stale=true;assert.equal((await provider.boxscore(espnGame.id)).stale,false);
 });
+
+test("future Cup placeholders do not discard known fixtures or become verified empty dates",async()=>{
+  const future={...raw,gameId:"0022601230",gameDateTimeUTC:"2026-12-18T01:00:00Z",gameStatus:1,gameStatusText:"TBD",
+    homeTeam:{...raw.homeTeam,teamId:0,teamTricode:""},awayTeam:{...raw.awayTeam,teamId:0,teamTricode:""}};
+  const payload={leagueSchedule:{seasonYear:"2026-27",gameDates:[{games:[raw,future]}]}};
+  const parsed=officialSchedule(payload,()=>Date.parse(at));
+  assert.equal(parsed.games.length,1);assert.deepEqual(parsed.unresolvedDates,["2026-12-17"]);
+  assert.throws(()=>officialSchedule(payload,()=>Date.parse("2026-12-19")));
+  assert.throws(()=>officialSchedule({leagueSchedule:{seasonYear:"2026-27",gameDates:[{games:[raw,{...future,gameStatus:3}]}]}},()=>Date.parse(at)));
+  const official=createOfficialNba(async()=>players,async()=>({payload,fetchedAt:at,stale:false}));
+  await assert.rejects(official.scoreboard("2026-12-17"),/unresolved/);
+  assert.equal((await official.scoreboard(date)).games.length,1);
+});

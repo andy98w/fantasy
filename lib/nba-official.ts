@@ -34,12 +34,29 @@ export function officialGame(value: unknown): NbaGame {
     remainingFraction: state === "final" ? 0 : state === "scheduled" ? 1 : state === "live" && period > 0 && seconds !== null && seconds <= (period > 4 ? 300 : 720)
       ? Math.min(1,(Math.max(0,4-period)*720+seconds)/2880) : null, home: side(g.homeTeam), away: side(g.awayTeam) };
 }
-export function officialSchedule(payload: unknown) {
+export function officialSchedule(payload: unknown, clock = Date.now) {
   const data = z.object({ leagueSchedule: z.object({ seasonYear: z.string(), gameDates: z.array(z.object({ games: z.array(z.unknown()) })) }) }).parse(payload);
   if (!/^20\d{2}-\d{2}$/.test(data.leagueSchedule.seasonYear)) throw new Error("Invalid NBA season");
-  const games = data.leagueSchedule.gameDates.flatMap(d => d.games.map(officialGame));
+  const unresolvedDates: string[] = [];
+  const placeholder = gameSchema.extend({
+    homeTeam: teamSchema.extend({ teamId: z.number().int().nonnegative(), teamTricode: z.string() }),
+    awayTeam: teamSchema.extend({ teamId: z.number().int().nonnegative(), teamTricode: z.string() }),
+  });
+  const games = data.leagueSchedule.gameDates.flatMap(d => d.games.flatMap(raw => {
+    const candidate = placeholder.safeParse(raw);
+    if (candidate.success) {
+      const g = candidate.data, start = g.gameDateTimeUTC ?? g.gameTimeUTC;
+      const unknown = [g.homeTeam,g.awayTeam].filter(t => t.teamId === 0);
+      if (g.gameStatus === 1 && start && Date.parse(start) > clock() && unknown.length
+        && unknown.every(t => !t.teamTricode || t.teamTricode === "TBD")) {
+        unresolvedDates.push(nbaDate(new Date(start)));
+        return [];
+      }
+    }
+    return [officialGame(raw)];
+  }));
   if (!games.length || new Set(games.map(g => g.id)).size !== games.length) throw new Error("Incomplete NBA schedule");
-  return { season: Number(data.leagueSchedule.seasonYear.slice(0,4)) + 1, games };
+  return { season: Number(data.leagueSchedule.seasonYear.slice(0,4)) + 1, games, unresolvedDates };
 }
 const playerSchema = z.object({ personId: z.number().int().positive(), name: z.string(), starter: z.enum(["0","1"]).optional(), oncourt: z.enum(["0","1"]).optional(),
   played: z.enum(["0","1"]).optional(), notPlayingReason: z.string().optional(), notPlayingDescription: z.string().optional(), statistics: z.record(z.string(),z.unknown()) });
@@ -97,6 +114,7 @@ export function createOfficialNba(players: () => Promise<PlayerIdentity[]>, json
     const feed = await schedule();
     // The CDN publishes one season. Do not call an out-of-season query empty.
     if (date < `${feed.season-1}-09-01` || date > `${feed.season}-08-31`) throw new Error("NBA schedule season unavailable");
+    if (feed.unresolvedDates.includes(date)) throw new Error("NBA schedule opponents unresolved");
     let games = feed.games.filter(g => nbaDate(new Date(g.startsAt)) === date);
     let fetchedAt = feed.fetchedAt, stale = feed.stale;
     if (date === nbaDate(new Date())) {

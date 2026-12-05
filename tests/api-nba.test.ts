@@ -230,3 +230,26 @@ test("shared metadata reads exclude expired and malformed caches without reservi
   assert.equal(result[0].stale, false);
   assert.equal(result[0].fetchedAt, new Date(now - 30 * 60_000).toISOString());
 });
+
+test("season access denial cools only that query; quota denial still pauses the account", async () => {
+  const denied = new Set<string>();
+  let global = false, calls = 0;
+  const store: NbaBudgetStore = {
+    read: async () => null, save: async () => {},
+    claim: async key => !global && !denied.has(key),
+    cooldown: async (ms,key) => { if (key) {assert.equal(ms,86_400_000);denied.add(key);} else global = true; },
+  };
+  const request = createApiNbaRequest('private',store,async input => {
+    calls++;
+    if (String(input).includes('season=')) return Response.json({errors:{plan:'Free plans do not have access to this season, try from 2022 to 2024.'},response:[],results:0});
+    if (String(input).includes('id=42')) return Response.json({errors:[],response:[rawGame]});
+    return Response.json({errors:{requests:'daily quota'},response:[]});
+  });
+  await assert.rejects(request('/games?season=2026',1));
+  await assert.rejects(request('/games?season=2026',1));
+  assert.equal(calls,1);
+  assert.equal((await request('/games?id=42',1)).rows.length,1);
+  await assert.rejects(request('/games?id=43',1));
+  await assert.rejects(request('/games?id=44',1));
+  assert.equal(calls,3);
+});

@@ -38,3 +38,15 @@ test("rate limits honor Retry-After and repeat denials extend backoff", async ()
   await assert.rejects(get("https://example.com"));
   assert.equal(calls, 2);
 });
+
+test("a scoreboard host denial does not suppress the independent player-history host", async () => {
+  const calls: string[] = [];
+  const get = createEspnPublicFetch(async input => {
+    calls.push(String(input));
+    return new Response(null, {status: String(input).includes("site.api.") ? 403 : 200});
+  });
+  await get("https://site.api.espn.com/scoreboard");
+  assert.equal((await get(new Request("https://site.web.api.espn.com/gamelog"))).status, 200);
+  await assert.rejects(get("https://site.api.espn.com/summary"), /cooling down/);
+  assert.equal(calls.length, 2);
+});

@@ -8,6 +8,25 @@ import { PostgresBattleStore, VoteConflict } from '../../lib/battle-store';
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error('TEST_DATABASE_URL must point to a disposable test PostgreSQL database.');
 
+test('Public NBA identities and archives survive instances; refresh claims coalesce', async () => {
+  const { PublicNbaStore } = await import('../../lib/public-nba-store');
+  const admin = new Pool({connectionString:url}), schema=`test_${randomUUID().replaceAll('-','')}`;
+  await admin.query(`CREATE SCHEMA ${schema}`);
+  const aPool=new Pool({connectionString:url,options:`-c search_path=${schema}`}),bPool=new Pool({connectionString:url,options:`-c search_path=${schema}`});
+  try {
+    const a=new PublicNbaStore(aPool),b=new PublicNbaStore(bPool);
+    const claims=await Promise.all([a.claim('refresh:history:1:2027',300000),b.claim('refresh:history:1:2027',300000)]);
+    assert.equal(claims.filter(Boolean).length,1);
+    const side={id:'1',abbrev:'BOS',name:'Boston',logo:null,score:100};
+    const game={id:'401999999',startsAt:'2026-12-03T03:00:00Z',state:'final' as const,detail:'Final',home:side,away:{...side,id:'2',abbrev:'NYK'}};
+    await a.save([game]);assert.deepEqual(await b.read(game.id),game);
+    const archive={version:1,season:2027,games:[{game}],fetchedAt:'2026-12-03T04:00:00Z'};
+    await a.saveResource('history:1:2027',archive);assert.deepEqual(await b.readResource('history:1:2027'),archive);
+    assert.equal(await b.readResource('history:2:2027'),null);
+    assert.equal(await b.read('unknown'),null);
+  } finally {await aPool.end();await bPool.end();await admin.query(`DROP SCHEMA ${schema} CASCADE`);await admin.end();}
+});
+
 test('Recap selects the latest explicitly dated lineup and isolates league and season', async () => {
   const { retainedRecapSnapshot } = await import('../../lib/recap-roster-store');
   const admin = new Pool({ connectionString: url });

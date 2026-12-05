@@ -2,15 +2,13 @@ import { handleMcpRequest } from "@/lib/mcp/http";
 import { loadLeague, loadPowerHistory } from "@/lib/data";
 import { loadToday } from "@/lib/nba-data";
 import { nbaProviders } from "@/lib/nba-provider-data";
-import { createPlayerGamesLoader } from "@/lib/player-games";
+import { loadPlayerGames } from "@/lib/player-fallback-data";
 import { auctionStore } from "@/lib/auction-store";
 import { battleStore } from "@/lib/battle-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-const shared = globalThis as typeof globalThis & { playerGamesLoader?: ReturnType<typeof createPlayerGamesLoader> };
 const loadBoxscore = nbaProviders.boxscore;
-const loadPlayerGames = shared.playerGamesLoader ??= createPlayerGamesLoader();
 const loadScoreboard = nbaProviders.scoreboard;
 function handle(request: Request) {
   return handleMcpRequest(request, { loadLeague, loadToday, loadBoxscore, loadPlayerGames, loadPowerHistory, loadScoreboard,

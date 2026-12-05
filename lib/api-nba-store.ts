@@ -101,7 +101,7 @@ export async function readCachedNbaGames(store: Pick<PostgresNbaBudget, "readMan
 export function createApiNbaRequest(key: string, store: NbaBudgetStore, request: typeof fetch = fetch, clock = Date.now) {
   const pending = new Map<string, Promise<CachedNba>>();
   return (path: string, ttl: number): Promise<CachedNba> => {
-    if (!/^\/(games\?(date=\d{4}-\d{2}-\d{2}|id=\d+)|players\/statistics\?game=\d+)$/.test(path)) return Promise.reject(new Error("Invalid API-NBA request"));
+    if (!/^\/(games\?(date=\d{4}-\d{2}-\d{2}|id=\d+|season=20\d{2})|players\/statistics\?(game=\d+|season=20\d{2}))$/.test(path)) return Promise.reject(new Error("Invalid API-NBA request"));
     const running = pending.get(path); if (running) return running;
     const job = (async () => {
       const cached = await store.read(path);

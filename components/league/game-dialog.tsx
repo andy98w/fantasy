@@ -135,7 +135,7 @@ export function GameDialog({ game: initialGame, snapshot, today, onClose }: { ga
       <Tabs label="Game details" value={view} onChange={setView} options={[{ value: "box", label: "Box score" }, { value: "plays", label: "Play-by-play" }]} />
       {view === "box" && <Tabs label="Box score team" value={teamSide} onChange={setTeamSide} options={[{ value: "away", label: game.away.abbrev }, { value: "home", label: game.home.abbrev }]} />}
     </div>
-    {data?.source === "api-nba" && <p className="today-stale">API-NBA · Updated {new Date(data.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}
+    {data?.source && data.source !== "espn" && <p className="today-stale">{data.source === "nba" ? "NBA.com" : "API-NBA"} · Updated {new Date(data.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}
     {error && <p className="today-stale" role="status">{data ? "Game data may be out of date. Reconnecting…" : "Game data unavailable. Retrying…"}</p>}
     {view === "plays" ? loading ? <Empty>Loading play-by-play…</Empty> : <PlayByPlay key={game.id} report={data?.playByPlay} game={game} /> : <>
     {loading ? <Empty>Loading box score…</Empty>

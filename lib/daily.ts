@@ -21,8 +21,8 @@ export function normalizeBoxscore(payload: unknown, game: NbaGame): DailyLine[] 
   for (const team of parsed.boxscore.players) for (const group of team.statistics) for (const row of group.athletes) {
     if (row.didNotPlay) continue;
     const values = Object.fromEntries(group.keys.map((key, i) => [key, row.stats[i]]));
-    const minute = values.minutes?.match(/^(\d+)(?::(\d{2}))?$/);
-    if (!minute) continue; // Empty pregame rows are not zero-point performances.
+    const minute = values.minutes?.match(/^(\d+)(?::(\d{2}(?:\.\d+)?))?$/);
+    if (!minute || Number(minute[2] ?? 0) >= 60) continue; // Empty pregame rows are not zero-point performances.
     const minutes = Number(minute[1]) + Number(minute[2] ?? 0) / 60;
     if (minutes <= 0) continue;
     const stats: Record<string, number> = {};

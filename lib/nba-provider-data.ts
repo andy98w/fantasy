@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { createNbaLoader } from "./nba-loader";
 import { createScoreboardLoader } from "./mcp/scoreboard-loader";
 import { createGameBoxscoreLoader } from "./game-boxscore-loader";
@@ -26,7 +27,7 @@ function createLoaders() {
     const result=await fallback.today();
     const snapshot=(await loadLeague()).snapshot;
     if(snapshot?.mode==="live"&&(!snapshot.dailyCalibration||result.games.some(g=>g.id.startsWith("apinba-")||g.id.startsWith("nba-")))) {
-      try {await history(snapshot);}catch{/* Optional history must not discard scores. */}
+      after(async()=>{try {await history(snapshot);}catch{/* Optional history must not discard scores. */}});
     }
     return result;
   }};

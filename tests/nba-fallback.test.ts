@@ -60,6 +60,13 @@ test("Today uses fallback boxes on ESPN schedules and keeps public game IDs alig
   const provider=createNbaFallback([source("espn",{scoreboard:async()=>({...day,games:[espnGame]})}),source("nba",{scoreboard:async()=>day,boxscore:async()=>parsed().box})],undefined,()=>Date.parse(at));
   const result=await provider.today();assert.equal(result.boxscoreStatus,"ready");assert.equal(result.performances?.length,2);assert.equal(result.performances?.[0].gameId,espnGame.id);
 });
+test("malformed successful ESPN box scores fall back before daily stats are discarded",async()=>{
+  const broken=parsed().box;
+  broken.game=espnGame;broken.teams=broken.teams.map(t=>({...t,id:t.id===game.home.id?espnGame.home.id:espnGame.away.id}));
+  broken.teams[0].players[0].stats.assists="—";
+  const provider=createNbaFallback([source("espn",{scoreboard:async()=>({...day,games:[espnGame]}),boxscore:async()=>broken}),source("nba",{scoreboard:async()=>day,boxscore:async()=>parsed().box})],undefined,()=>Date.parse(at));
+  const result=await provider.today();assert.equal(result.boxscoreStatus,"ready");assert.equal(result.performances?.length,2);
+});
 test("public JSON cache coalesces requests, cools down independently and preserves timestamps",async()=>{
   let now=Date.parse(at),calls=0,fail=false;
   const load=createPublicJson(async()=>{calls++;return fail?new Response("denied",{status:403,headers:{"retry-after":"1800"}}):Response.json({ok:true});},()=>now);

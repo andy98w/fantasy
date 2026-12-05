@@ -43,10 +43,11 @@ export function createNbaFallback(sources:NbaSource[], registry?:GameRegistry, c
     if(!/^(?:\d{6,12}|apinba-[1-9]\d{0,11}|nba-\d{10})$/.test(id)) throw new Error("Invalid game ID");
     let target=known.get(id);
     if(!target) {try {target=await registry?.read(id)??undefined;} catch { /* Direct provider access remains possible. */ }}
-    let native:GameBoxscore|undefined;
+    let native:GameBoxscore|undefined,nativeAttempted=false;
     // Old direct API-NBA/NBA links may predate the shared registry. Resolve
     // their own fixture first so richer providers can still be matched.
     if(!target&&sourceOf(id)!=="espn") {
+      nativeAttempted=true;
       try {native=await sources.find(s=>s.name===sourceOf(id))?.boxscore(id,details);if(native?.game.id===id){target=native.game;await remember([target]);}}
       catch {/* The loop still tries the normal source paths. */}
     }
@@ -55,6 +56,7 @@ export function createNbaFallback(sources:NbaSource[], registry?:GameRegistry, c
     const richness=(box:GameBoxscore)=>Number(!!box.shotReport?.available)+Number(!!box.playByPlay?.available)+Number(box.teams.every(t=>t.players.every(p=>p.starterKnown!==false)));
     for(const source of sources) {
       if(fresh&&source.name==="api-nba")break; // This provider cannot enrich play/lineup detail.
+      if(nativeAttempted&&!native&&source.name===sourceOf(id))continue;
       try {
         let mapped=id;
         if(source.name!==sourceOf(id)) {
@@ -66,6 +68,11 @@ export function createNbaFallback(sources:NbaSource[], registry?:GameRegistry, c
         }
         let box=native&&source.name===sourceOf(id)&&mapped===id?native:await source.boxscore(mapped,details);
         if(box.game.id!==mapped || (["live","final"].includes(box.game.state) && (box.teams.length!==2||box.teams.some(t=>!t.players.length)))) continue;
+        if(["live","final"].includes(box.game.state)) {
+          // HTTP success and populated teams do not establish usable daily stats.
+          boxLines(box);
+          if(box.teams.some(t=>t.players.some(p=>!p.didNotPlay&&Number(p.stats.points)>0&&!/^\d+(?::\d{2}(?:\.\d+)?)?$/.test(p.stats.minutes))))continue;
+        }
         box={...box,source:box.source??source.name};
         await remember([box.game]);
         if(!target) {target=box.game;known.set(id,target);}

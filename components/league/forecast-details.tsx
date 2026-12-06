@@ -40,6 +40,7 @@ function TeamBreakdown({ team, projection, data, side }: {
         </li>;
       })}</ul> : <p className="forecast-quiet">No availability restrictions.</p>}
       {projection.activationPlayerIds.length > 0 && <div className="forecast-detail-note"><strong>Assumed IR returns</strong><p>{projection.activationPlayerIds.map(playerName).join(", ")}</p><p>{projection.activationSlotsNeeded > 0 ? `${projection.activationSlotsNeeded} roster ${projection.activationSlotsNeeded === 1 ? "slot" : "slots"} must be freed.` : "Fits current roster capacity."}</p></div>}
+      {projection.pendingRosterPlayers.length > 0 && <div className="forecast-detail-note"><strong>Awaiting roster placement</strong><p>{projection.pendingRosterPlayers.map(player => player.name).join(", ")} · Unstarted games excluded until a roster slot is confirmed.</p></div>}
       {projection.rosterExclusions.length > 0 && <div className="forecast-detail-note"><strong>Hypothetically excluded</strong><p>{projection.rosterExclusions.map(player => player.name).join(", ")}</p></div>}
       {projection.missing.length > 0 && <div className="forecast-detail-note warning"><strong>Missing stats</strong><p>{projection.missing.map(player => player.name).join(", ")}</p></div>}
     </div>
@@ -65,7 +66,7 @@ export function ForecastDetails({ data, teams, projections, remaining }: {
       <details className="forecast-method"><summary>How this forecast is calculated</summary>
         <div className="forecast-method-grid">
           <section><h4>Production</h4><p>Balanced per-game outlook × playable games. Current stats blend with the previous season; minutes follow the current role and shooting weights use attempts. Without usable history, only current stats are used.</p><p>Daily lineups fill legal slots, then favor outlook value. Historical validation is limited; role changes need review.</p></section>
-          <section><h4>Availability</h4><p>Conservative excludes IR and all non-active statuses, including day-to-day and unknown.</p><p>If available includes uncertain players; OUT and suspended players return after today. Only selected IR returns are included, once roster space is available. Today’s started lineups stay locked. This scenario does not predict a return date.</p></section>
+          <section><h4>Availability</h4><p>Conservative starts with all injured and IR players excluded. Use Player availability to choose who plays for each team.</p><p>Selections apply to unstarted games within the forecast. IR players need a free roster spot. Started lineups stay locked and earned stats count in every scenario.</p></section>
           <section><h4>Scoring</h4>{remaining && <p>Scored totals plus remaining games. Started players keep their slots; live production uses time remaining.</p>}<p>FG% and FT% use total makes and attempts. Close means within 5% for counting stats or 1.5 percentage points for shooting.</p><p>A projection, not a win probability.</p></section>
         </div>
       </details>

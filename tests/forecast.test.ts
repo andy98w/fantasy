@@ -362,3 +362,40 @@ test("IR preview keeps data errors visible, including in a capacity fallback", (
   const unavailable = previewRosterForecast({...data,forecastSchedule:null},1,schedule.windows[1],now,undefined,{scenario:"if_available",activatedPlayerIds:[]});
   assert.match(unavailable.projection.issue!,/Schedule unavailable/);
 });
+
+test("independent injury choices reverse both teams' projections", () => {
+  const data = snapshot([1, 2, 3, 4].map(id => player(id, { teamId: id <= 2 ? 1 : 2, status: "OUT" })));
+  for (const homeIn of [true, false]) {
+    const availabilityOverrides = { 1: homeIn, 2: homeIn, 3: !homeIn, 4: !homeIn };
+    const points = [1, 2].map(id => projectTeam(data, id, schedule.windows[1], now, undefined, { availabilityOverrides }).side.stats.PTS);
+    assert.deepEqual(points, homeIn ? [80, 0] : [0, 80]);
+  }
+});
+
+test("a pending pickup on a full roster leaves the assigned lineup and IR capacity intact", () => {
+  const data = snapshot([player(1), player(2, {slot:"BE"}), player(3, {slot:null}), player(4, {slot:"IR"})]);
+  data.league.rosterSlots = {PG:1, BE:1, IR:1};
+  const baseline = projectTeam(data, 1, schedule.windows[1], now);
+  assert.equal(baseline.issue, null);
+  assert.equal(baseline.side.stats.PTS, 80);
+  assert.deepEqual(baseline.pendingRosterPlayers, [{playerId:3, name:"Player 3"}]);
+  assert.deepEqual(baseline.rosterExclusions, []);
+  const options = { activatedPlayerIds:[4], availabilityOverrides:{4:true} };
+  const pending = previewRosterForecast(data, 1, schedule.windows[1], now, undefined, options);
+  assert.equal(pending.pendingSlots, 1);
+  assert.equal(pending.projection.side.stats.PTS, 80);
+  const ready = projectTeam(data, 1, schedule.windows[1], now, undefined, {...options, omittedPlayerIds:[2]});
+  assert.deepEqual(ready.players.map(row => row.player.id).sort(), [1,4]);
+});
+
+test("today's injury choices affect unstarted games and retain earned stats after tipoff", () => {
+  const {data, time, today} = changedOwnershipFixture();
+  data.players[0].status = "OUT";
+  data.players[2].status = "OUT";
+  data.forecastSchedule.slots = ["PG", "UTIL"];
+  const result = projectTeam(data,1,schedule.windows[0],time,today, {availabilityOverrides:{1:true,2:false,3:true}});
+  assert.equal(result.issue,null);
+  assert.equal(result.side.stats.PTS,140); // 100 earned, 20 for the later game, 20 for tomorrow's healthy pickup
+  assert.equal(result.liveGames,0);
+  assert.equal(result.days[0].lockedSlots,1);
+});

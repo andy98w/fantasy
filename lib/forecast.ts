@@ -6,13 +6,14 @@ import { availabilityReason, isUncertain, type AvailabilityScenario } from "./av
 
 const COUNTS = ["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "FGM", "FGA", "FTM", "FTA"] as const;
 export type AvailabilityAssumption = { playerId: number; name: string; status: string; slot: string | null; reason: string };
-export type ProjectionOptions = { scenario?: AvailabilityScenario; omittedPlayerIds?: number[]; activatedPlayerIds?: number[]; outlook?: OutlookContext };
+export type ProjectionOptions = { scenario?: AvailabilityScenario; omittedPlayerIds?: number[]; activatedPlayerIds?: number[]; availabilityOverrides?: Readonly<Record<number, boolean>>; outlook?: OutlookContext };
 export type ForecastWindow = ForecastSchedule["windows"][number];
 export type Projection = {
   scenario: AvailabilityScenario;
   availabilityAsOf: string;
   assumptions: AvailabilityAssumption[];
   rosterExclusions: { playerId: number; name: string }[];
+  pendingRosterPlayers: { playerId: number; name: string }[];
   activationPlayerIds: number[];
   activationSlotsNeeded: number;
   exclusions: { playerId: number; date: string; reason: string }[];
@@ -63,13 +64,20 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
   const outlook = options.outlook ?? buildOutlook(data);
   const outlookScores = new Map(outlook.players.map(p => [p.id, p.zTotal ?? 0]));
   const fullRoster = data.players.filter(p => p.teamId === teamId);
-  const roster = fullRoster.filter(p => !options.omittedPlayerIds?.includes(p.id));
+  const activeCapacity = Object.entries(data.league.rosterSlots).filter(([slot]) => slot !== "IR" && slot !== "13").reduce((sum, [, n]) => sum + n, 0);
+  // A pickup can have current ownership before ESPN assigns it a roster slot.
+  // If the roster overflows, project verified placements until the next sync.
+  const overCapacity = fullRoster.filter(p => p.slot !== "IR").length > activeCapacity;
+  const pending = fullRoster.filter(p => overCapacity && p.slot === null);
+  const roster = fullRoster.filter(p => !pending.includes(p) && !options.omittedPlayerIds?.includes(p.id));
   const scenario = options.scenario ?? "conservative";
   const affected = roster.filter(p => p.slot === "IR" || p.status !== "ACTIVE");
   const excluded: Player[] = [];
   const date = nbaDate(new Date(now));
-  const canPlay = (p: Player, day: string) => {
+  const canPlay = (p: Player, day: string, locked = false) => {
     if (p.slot !== "IR" && p.status === "ACTIVE") return true;
+    const override = options.availabilityOverrides?.[p.id];
+    if (!locked && override !== undefined) return override && (p.slot !== "IR" || !!options.activatedPlayerIds?.includes(p.id));
     if (scenario === "conservative") return false;
     // An explicit selection leaves every other IR player inactive. Undefined
     // preserves the all-return scenario used by existing MCP/trade callers.
@@ -81,7 +89,8 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
     side: { teamId, wins: null, ties: null, stats: {}, performers: [], performanceComplete: false },
     scenario, availabilityAsOf: data.syncedAt,
     assumptions: affected.map(p => ({ playerId: p.id, name: p.name, status: p.status, slot: p.slot, reason: availabilityReason(p) })),
-    rosterExclusions: fullRoster.filter(p => !roster.includes(p)).map(p => ({ playerId: p.id, name: p.name })),
+    rosterExclusions: fullRoster.filter(p => options.omittedPlayerIds?.includes(p.id)).map(p => ({ playerId: p.id, name: p.name })),
+    pendingRosterPlayers: pending.map(p => ({ playerId: p.id, name: p.name })),
     activationPlayerIds: [], activationSlotsNeeded: 0, exclusions: [],
     games: 0, liveGames: 0, benched: 0, excluded, missing: [], baselineEstimates: [], outlookEstimates: [], issue: null, players: [], days: [],
   };
@@ -98,7 +107,6 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
   if (date > window.end || (current && date < window.start) || (!current && date >= window.start)) return fail("Waiting for the next league sync.");
   if (current && Math.abs(now - Date.parse(data.matchupSyncedAt ?? data.syncedAt)) > 15 * 60_000) return fail("Waiting for fresh matchup totals.");
   if (current && schedule.lineupDate !== date) return fail("Waiting for today’s lineups.");
-  const activeCapacity = Object.entries(data.league.rosterSlots).filter(([slot]) => slot !== "IR" && slot !== "13").reduce((sum, [, n]) => sum + n, 0);
   const activeCount = roster.filter(p => p.slot !== "IR").length;
   if (activeCount > activeCapacity) return fail(`Roster needs ${activeCount - activeCapacity} non-IR roster slot(s) freed before projecting.`);
   const totals: Record<string, number | null> = Object.fromEntries(COUNTS.map(c => [c, 0]));
@@ -132,8 +140,15 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
     for (const c of COUNTS) totals[c]! += stats[c]! * fraction;
   };
   const days = [...new Set(schedule.games.filter(g => g.date >= window.start && g.date <= window.end && (!current || g.date >= date)).map(g => g.date))].sort();
-  const returning = roster.filter(p => p.slot === "IR" && days.some(day => canPlay(p, day) && schedule.games.some(g =>
-    g.date === day && [nbaAbbrev(g.home), nbaAbbrev(g.away)].includes(nbaAbbrev(p.nbaTeam)))));
+  const gameState = (game: ForecastSchedule["games"][number]) =>
+    game.date === date ? today?.games.find(g => sameNbaGame(g, game)) : undefined;
+  const isLocked = (game: ForecastSchedule["games"][number], live: ReturnType<typeof gameState>) =>
+    current && game.date === date && (Date.parse(game.startsAt) <= now || live?.state === "live" || live?.state === "final");
+  const returning = roster.filter(p => p.slot === "IR" && schedule.games.some(game => {
+    if (!days.includes(game.date) || ![nbaAbbrev(game.home), nbaAbbrev(game.away)].includes(nbaAbbrev(p.nbaTeam))) return false;
+    const live = gameState(game);
+    return !isLocked(game, live) && !["cancelled", "postponed", "suspended"].includes(live?.state ?? "") && canPlay(p, game.date);
+  }));
   result.activationPlayerIds = returning.map(p => p.id);
   result.activationSlotsNeeded = Math.max(0, activeCount + returning.length - activeCapacity);
   if (result.activationSlotsNeeded) return fail(`IR return scenario needs ${result.activationSlotsNeeded} non-IR roster slot(s) freed. No drops assumed.`);
@@ -146,8 +161,8 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
       let player = sourcePlayer;
       const game = gameFor(player);
       if (!game) continue;
-      const liveState = day === date ? today?.games.find(g => sameNbaGame(g, game)) : undefined;
-      const locked = current && day === date && (Date.parse(game.startsAt) <= now || (liveState && ["live", "final"].includes(liveState.state)));
+      const live = gameState(game);
+      const locked = isLocked(game, live);
       // Started games belong to the dated lineup, even after ownership changes.
       if (locked && dailyRoster) {
         if (!dailySlots.has(player.id)) continue;
@@ -155,16 +170,14 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
       }
       // Current ownership controls unlocked/future games. Omissions cannot reopen locks.
       if (!roster.includes(sourcePlayer) && !locked) continue;
-      const available = canPlay(player, day);
+      const available = canPlay(player, day, locked);
       if (!available) {
         if (!excluded.some(p => p.id === player.id)) excluded.push(player);
-        result.exclusions.push({ playerId: player.id, date: day, reason: player.slot === "IR" && options.activatedPlayerIds && !options.activatedPlayerIds.includes(player.id) ? "IR: not selected for activation" : availabilityReason(player) });
+        result.exclusions.push({ playerId: player.id, date: day, reason: !locked && options.availabilityOverrides?.[player.id] === false ? "Excluded by your availability selection" : player.slot === "IR" && options.activatedPlayerIds && !options.activatedPlayerIds.includes(player.id) ? "IR: not selected for activation" : availabilityReason(player) });
       }
       if (player.slot === "IR" && !available) continue;
-      const live = day === date ? today?.games.find(g => sameNbaGame(g, game)) : undefined;
       if (live && ["postponed", "cancelled", "suspended"].includes(live.state)) continue;
-      const started = day === date && (Date.parse(game.startsAt) <= now || (live && ["live", "final"].includes(live.state)));
-      if (started && current) {
+      if (locked) {
         // A started player keeps their actual slot, even when their game is final.
         if (player.slot === null) return fail(`Today’s lineup slot is unavailable for ${player.name}.`);
         if (player.slot === "BE") continue;
@@ -224,7 +237,7 @@ export function projectionSummary(p: Projection) {
   return { teamId: p.side.teamId, stats: p.side.stats, games: p.issue ? null : p.games,
     liveGames: p.issue ? null : p.liveGames, benchedGames: p.issue ? null : p.benched,
     outlookModel: OUTLOOK_MODEL, issue: p.issue, scenario: p.scenario, availabilityAsOf: p.availabilityAsOf,
-    rosterExclusions: p.rosterExclusions, assumptions: p.assumptions, exclusions: p.exclusions, activationPlayerIds: p.activationPlayerIds,
+    rosterExclusions: p.rosterExclusions, pendingRosterPlayers: p.pendingRosterPlayers, assumptions: p.assumptions, exclusions: p.exclusions, activationPlayerIds: p.activationPlayerIds,
     activationSlotsNeeded: p.activationSlotsNeeded, excludedPlayerIds: p.excluded.map(p => p.id),
     missingPlayerIds: p.missing.map(p => p.id), baselineEstimates: p.baselineEstimates, outlookEstimates: p.outlookEstimates,
     players: p.issue ? [] : p.players.map(row => ({ playerId: row.player.id, games: row.games })) };

@@ -24,7 +24,9 @@ export function Forecast({ data, today }: { data: Snapshot; today?: TodayData })
   const [horizon, setHorizon] = useState<"next" | "remaining" | "whatif">("next");
   const [scenario, setScenario] = useState<AvailabilityScenario>("conservative");
   const [omitted, setOmitted] = useState<number[]>([]);
-  const [activated, setActivated] = useState<number[]>([]);
+  const [choices, setChoices] = useState<Record<number, boolean>>({});
+  const resetChoices = () => { setChoices({}); setOmitted([]); };
+  const isIncluded = (id: number, ir: boolean) => choices[id] ?? (scenario === "if_available" && !ir);
   const [a, setA] = useState(data.teams[0]?.id);
   const [b, setB] = useState<number | null>(null);
   const schedule = data.forecastSchedule;
@@ -37,11 +39,14 @@ export function Forecast({ data, today }: { data: Snapshot; today?: TodayData })
   const outlook = useMemo(() => buildOutlook(data), [data]);
   const previews = useMemo(() => {
     const now = Date.now();
-    const options = { scenario, outlook, activatedPlayerIds: scenario === "if_available" ? activated : [], omittedPlayerIds: scenario === "if_available" ? omitted : [] };
+    const affected = data.players.filter(p => (p.teamId === home?.id || p.teamId === away?.id) && (p.slot === "IR" || p.status !== "ACTIVE"));
+    const availabilityOverrides = Object.fromEntries(affected.map(p => [p.id, choices[p.id] ?? (scenario === "if_available" && p.slot !== "IR")]));
+    const activatedPlayerIds = affected.filter(p => p.slot === "IR" && availabilityOverrides[p.id]).map(p => p.id);
+    const options = { scenario, outlook, activatedPlayerIds, omittedPlayerIds: omitted, availabilityOverrides };
     return window && home && away ? [previewRosterForecast(data, home.id, window, now, today, options), previewRosterForecast(data, away.id, window, now, today, options)] as const : null;
-  }, [data, today, window, home, away, scenario, omitted, activated, outlook]);
+  }, [data, today, window, home, away, scenario, omitted, choices, outlook]);
   const projections = previews ? [previews[0].projection, previews[1].projection] as const : null;
-  const views = <Tabs label="Forecast view" value={horizon} onChange={value => { setHorizon(value); setB(null); setActivated([]); setOmitted([]); }} options={[{ value: "next", label: "Next week" }, { value: "remaining", label: "Rest of this week" }, { value: "whatif", label: "What if" }]} />;
+  const views = <Tabs label="Forecast view" value={horizon} onChange={value => { setHorizon(value); setB(null); resetChoices(); }} options={[{ value: "next", label: "Next week" }, { value: "remaining", label: "Rest of this week" }, { value: "whatif", label: "What if" }]} />;
   if (horizon === "whatif") return <div className="forecast-room"><div className="rivalry-toolbar">{views}</div><Rivalries data={data} mode="whatif" /></div>;
   if (!home || !away) return <Empty>Two teams are needed for a forecast.</Empty>;
   const score = projections ? forecastScore(...projections) : null;
@@ -50,37 +55,40 @@ export function Forecast({ data, today }: { data: Snapshot; today?: TodayData })
   return <div className="forecast-room">
     <div className="rivalry-toolbar">
       {views}
-      <Select label="Availability scenario" value={scenario} onChange={value => setScenario(value as AvailabilityScenario)} options={[{value:"conservative",label:"Conservative availability"},{value:"if_available",label:"If available / choose IR returns"}]} />
+      <Select label="Availability scenario" value={Object.keys(choices).length ? "custom" : scenario} onChange={value => {
+        if (value !== "custom") { setScenario(value as AvailabilityScenario); resetChoices(); }
+      }} options={[{value:"conservative",label:"Conservative availability"},{value:"if_available",label:"Assume injured players available"}, ...(Object.keys(choices).length ? [{value:"custom",label:"Custom availability"}] : [])]} />
       {window && <span className="forecast-dates">Week {period} · {dayLabel(window.start)}–{dayLabel(window.end)}</span>}
     </div>
     <div className="rivalry-selectors">
-      <Select label="First team" value={String(home.id)} onChange={value => { setA(Number(value)); setB(null); setOmitted([]); setActivated([]); }} options={teamOptions(data.teams)} />
-      <Select label="Second team" value={String(away.id)} onChange={value => { setB(Number(value)); setOmitted([]); setActivated([]); }} options={teamOptions(data.teams.filter(t => t.id !== home.id))} />
+      <Select label="First team" value={String(home.id)} onChange={value => { setA(Number(value)); setB(null); resetChoices(); }} options={teamOptions(data.teams)} />
+      <Select label="Second team" value={String(away.id)} onChange={value => { setB(Number(value)); resetChoices(); }} options={teamOptions(data.teams.filter(t => t.id !== home.id))} />
     </div>
-    {scenario === "if_available" && <p className="forecast-games">Assumes returns after today; not a return-date prediction.</p>}
-    {scenario === "if_available" && <Disclosure className="forecast-details" title="IR returns">
-      <p className="forecast-quiet">Choose who returns. These changes only affect this forecast.</p>
+    <Disclosure className="forecast-details" title="Player availability">
+      <p className="forecast-quiet">Check players on either team to assume they play in unstarted games. IR returns need an open roster spot.</p>
       <div className="forecast-team-panels">{[home, away].map((team, index) => {
         const roster = data.players.filter(p => p.teamId === team.id);
-        const ir = roster.filter(p => p.slot === "IR");
+        const affected = roster.filter(p => p.status !== "ACTIVE" || p.slot === "IR");
         const pending = previews?.[index].pendingSlots ?? 0;
         const hasExclusions = roster.some(p => omitted.includes(p.id));
         return <section className={`forecast-team-panel ${index ? "away" : "home"}`} key={team.id}>
           <div className="forecast-team-heading"><TeamAvatar team={team} /><h3>{team.name}</h3></div>
           <div className="forecast-team-section">
-            {ir.length ? ir.map(p => <label className="forecast-roster-option" key={p.id}><input type="checkbox" checked={activated.includes(p.id)} onChange={event => {
-              setActivated(ids => event.target.checked ? [...ids, p.id] : ids.filter(id => id !== p.id));
-              // Exclusions only serve the selected returns; clear them when the last return is removed.
-              if (!event.target.checked && !ir.some(other => other.id !== p.id && activated.includes(other.id))) setOmitted(ids => ids.filter(id => !roster.some(player => player.id === id)));
-            }} />Activate {p.name}</label>) : <p className="forecast-quiet">No players on IR.</p>}
+            {affected.length ? affected.map(p => <label className="forecast-roster-option" key={p.id}><input type="checkbox" checked={isIncluded(p.id, p.slot === "IR")} onChange={event => {
+              const checked = event.currentTarget.checked;
+              setChoices(previous => ({ ...previous, [p.id]: checked }));
+              if (p.slot === "IR" && !checked && !affected.some(other => other.slot === "IR" && other.id !== p.id && choices[other.id])) {
+                setOmitted(ids => ids.filter(id => !roster.some(player => player.id === id)));
+              }
+            }} />{p.slot === "IR" ? "Activate" : "Include"} {p.name} · {p.slot === "IR" ? "IR" : p.status.replaceAll("_", " ")}</label>) : <p className="forecast-quiet">No injured or IR players.</p>}
             {(pending > 0 || hasExclusions) && <div className="forecast-roster-space">
               <h4>{pending > 0 ? `Free ${pending} more roster ${pending === 1 ? "slot" : "slots"}` : "Roster space ready"}</h4>
-              {roster.filter(p => p.slot !== "IR").map(p => <label className="forecast-roster-option" key={p.id}><input type="checkbox" checked={omitted.includes(p.id)} onChange={event => setOmitted(ids => event.target.checked ? [...ids, p.id] : ids.filter(id => id !== p.id))} />Exclude {p.name}</label>)}
+              {roster.filter(p => p.slot !== "IR" && !previews?.[index].projection.pendingRosterPlayers.some(row => row.playerId === p.id)).map(p => <label className="forecast-roster-option" key={p.id}><input type="checkbox" checked={omitted.includes(p.id)} onChange={event => { const checked = event.currentTarget.checked; setOmitted(ids => checked ? [...ids, p.id] : ids.filter(id => id !== p.id)); }} />Exclude {p.name}</label>)}
             </div>}
           </div>
         </section>;
       })}</div>
-    </Disclosure>}
+    </Disclosure>
     {!projections ? <Empty>{schedule ? "Forecast unavailable for this matchup period." : "Forecast available after the next schedule import."}</Empty> : <>
       <section className="rivalry-duel forecast-duel" aria-label={`Projected matchup: ${home.name} versus ${away.name}`}>
         <div className="rivalry-stage">

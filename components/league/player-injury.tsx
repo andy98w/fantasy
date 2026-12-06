@@ -10,7 +10,7 @@ export function PlayerInjuryOutlook({ playerId, season, status }: { playerId: nu
   useEffect(() => {
     const controller = new AbortController();
     setData(null); setError(false);
-    fetch(`/api/players/${playerId}/injury?season=${season}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]) })
+    fetch(`/api/players/${playerId}/injury?season=${season}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(22_000)]) })
       .then(async response => { if (!response.ok) throw new Error("Unavailable"); return await response.json() as PlayerInjury; })
       .then(value => { if (!controller.signal.aborted) setData(value); })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
@@ -23,8 +23,9 @@ export function PlayerInjuryOutlook({ playerId, season, status }: { playerId: nu
     {error ? <p role="status">Injury report unavailable. <Button variant="quiet" onClick={() => setRetry(n => n + 1)}>Retry</Button></p>
       : !data ? <p role="status">Loading injury report…</p>
       : !report ? <p>Return date unknown.</p> : <>
-        <div className="injury-outlook-meta"><span>{report.status}{report.injury ? ` · ${report.injury}` : ""}</span><strong className="injury-return-date">{report.estimatedReturn ? `${past ? "Past estimate" : "Est. return"}: ${day.format(new Date(`${report.estimatedReturn}T12:00:00Z`))}` : "Return date unknown"}</strong></div>
-        {report.summary && <p>{report.summary}</p>}
+        <div className="injury-outlook-meta"><span>{report.status}{report.injury ? ` · ${report.injury}` : ""}</span><strong className="injury-return-date">{report.estimatedReturn ? `${past ? "Past estimate" : report.returnKind === "earliest" ? "Earliest est. return" : "Est. return"}: ${day.format(new Date(`${report.estimatedReturn}T12:00:00Z`))}` : "Return date unknown"}</strong></div>
+        {(report.summary || report.report) && <p>{report.summary || report.report}</p>}
+        {report.detailUrl && <a href={report.detailUrl} target="_blank" rel="noopener noreferrer">Full injury update ↗</a>}
         <div className="injury-outlook-meta"><a href={report.url} target="_blank" rel="noopener noreferrer">{report.source}{report.reportedAt ? ` · ${updated.format(new Date(report.reportedAt))}` : ""} ↗</a></div>
         {data.limited && <p className="today-stale">Detailed injury report unavailable; showing roster status and recent news.</p>}
         {data.stale && <p className="today-stale" role="status">Saved report. <Button variant="quiet" onClick={() => setRetry(n => n + 1)}>Retry</Button></p>}

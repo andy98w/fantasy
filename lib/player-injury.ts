@@ -4,7 +4,7 @@ import { z } from "zod";
 export type InjuryReport = {
   playerId: number; status: string; injury: string | null; estimatedReturn: string | null;
   reportedAt: string | null; summary: string; report: string; reevaluation: boolean;
-  source: string; url: string;
+  source: string; url: string; returnKind?: "earliest"; detailUrl?: string;
 };
 export type PlayerInjury = { report: InjuryReport | null; fetchedAt: string; stale: boolean; limited?: boolean };
 const reportSchema = z.object({

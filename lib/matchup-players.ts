@@ -1,6 +1,6 @@
 import type { RecapRoster } from "./recap-roster";
 import type { Player, Snapshot, WeeklyPlayer } from "./schema";
-import { gameLabel, nbaAbbrev, nbaDate, type NbaGame, type TodayData, type PerformanceDay } from "./nba";
+import { gameLabel, nbaAbbrev, nbaDate, nextDate, type NbaGame, type TodayData, type PerformanceDay } from "./nba";
 
 export type MatchupPlayer = WeeklyPlayer & { teamId: number; player?: Player; game?: NbaGame; lineupSlot?: string | null };
 
@@ -33,6 +33,16 @@ export function matchupPlayerDay(today: TodayData | undefined, date: string): Pe
   if (previous && previous.date < date && previous.status !== "error" && previous.games.some(game =>
     nbaDate(new Date(game.startsAt)) === previous.date && ["live", "final", "suspended"].includes(game.state))) return previous;
   return today;
+}
+
+/** The schedule tab follows the stats tab across the first tip of the Pacific day. */
+export function matchupPlayerPeriods(today: TodayData | undefined, date: string) {
+  const stats = matchupPlayerDay(today, date);
+  const statsDate = stats?.date ?? date;
+  const hasRecap = statsDate < date;
+  const scheduleDate = hasRecap ? date : nextDate(date);
+  const statsLabel = hasRecap ? nextDate(statsDate) === date ? "Yesterday" : "Last game day" : "Today";
+  return { stats, statsDate, statsLabel, scheduleDate, scheduleLabel: hasRecap ? "Today" : "Tomorrow" };
 }
 
 /** One day's NBA stats; recaps use dated membership and slots when retained. */

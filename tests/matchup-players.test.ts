@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { snapshotSchema } from "../lib/schema";
-import { matchupPlayers, sortMatchupPlayers, todayMatchupPlayers, matchupGameLabel, matchupPlayerGroups, matchupPlayerDay } from "../lib/matchup-players";
+import { matchupPlayers, sortMatchupPlayers, todayMatchupPlayers, matchupGameLabel, matchupPlayerGroups, matchupPlayerDay, matchupPlayerPeriods } from "../lib/matchup-players";
 import { nextDate, type TodayData, type NbaGame } from "../lib/nba";
 import demo from "../lib/demo.json";
 
@@ -18,6 +18,8 @@ test("daily view keeps the last played slate through empty days and delayed tips
     performances: [{ playerId: player.id, gameId: "previous", minutes: 30, stats: { PTS: 25 } }] };
   const morning: TodayData = { date, fetchedAt: null, status: "ready", games: [], performerDay: previous };
   assert.equal(matchupPlayerDay(morning, date), previous);
+  const beforeTip = matchupPlayerPeriods(morning, date);
+  assert.deepEqual([beforeTip.statsLabel, beforeTip.scheduleLabel, beforeTip.scheduleDate], ["Yesterday", "Today", date]);
   const selected = matchupPlayerDay(morning, date)!;
   assert.equal(todayMatchupPlayers(matchup, [player], selected, selected.date)[0].stats.PTS, 25);
   for (const state of ["scheduled", "delayed", "postponed", "cancelled"] as const) {
@@ -27,6 +29,8 @@ test("daily view keeps the last played slate through empty days and delayed tips
     // The first game has neither fantasy team's players; still leave the recap.
     const started = { ...morning, games: [{ ...game, state, home: { ...game.home, abbrev: "LAL" }, away: { ...game.away, abbrev: "BOS" } }], performances: [] };
     assert.equal(matchupPlayerDay(started, date), started);
+    const afterTip = matchupPlayerPeriods(started, date);
+    assert.deepEqual([afterTip.statsLabel, afterTip.scheduleLabel, afterTip.scheduleDate], ["Today", "Tomorrow", nextDate(date)]);
     assert.deepEqual(todayMatchupPlayers(matchup, [player], matchupPlayerDay(started, date), date), []);
   }
   const recapRows = todayMatchupPlayers(matchup, [{ ...player, slot: "BE" }], selected, selected.date);

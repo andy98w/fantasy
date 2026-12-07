@@ -4,7 +4,7 @@ import { updateGameStream, type GameStream, type StreamSnapshot } from "@/lib/ma
 import { matchupRowSlot, type MatchupPlayer } from "@/lib/matchup-players";
 import type { Team } from "@/lib/schema";
 import type { StreamStat } from "@/lib/stream-credits";
-import { Select } from "../ui/select";
+import { Disclosure } from "../ui/disclosure";
 import { Empty } from "../ui/primitives";
 
 const statLabels: Record<StreamStat, string> = {
@@ -12,8 +12,7 @@ const statLabels: Record<StreamStat, string> = {
   "3PM": "Three-pointers made", TO: "Turnovers", FGM: "Field goals made",
   FGA: "Field goal attempts", FTM: "Free throws made", FTA: "Free throw attempts",
 };
-const statOptions = [{ value: "all", label: "All stat types" },
-  ...Object.entries(statLabels).map(([value, label]) => ({ value, label }))];
+const statTypes = Object.keys(statLabels) as StreamStat[];
 
 export function MatchupStream({ rows, teams, unavailable }: { rows: MatchupPlayer[]; teams: Team[]; unavailable: boolean }) {
   const games = [...new Map(rows.flatMap(row => row.game ? [[row.game.id, row.game] as const] : [])).values()];
@@ -54,14 +53,17 @@ export function MatchupStream({ rows, teams, unavailable }: { rows: MatchupPlaye
     return () => { controller.abort(); clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [gameIds]);
 
-  const [statType, setStatType] = useState("all");
+  const [selectedStats, setSelectedStats] = useState<StreamStat[]>([]);
   const [limit, setLimit] = useState(50);
   const roster = new Map(rows.map(row => [row.game?.id + ":" + row.playerId, row]));
   const items = started.flatMap(game => (feeds[game.id]?.events ?? []).flatMap(event => {
     const credits = event.credits.flatMap(credit => {
       const row = roster.get(game.id + ":" + credit.playerId);
       if (!row) return [];
-      const changes = Object.entries(credit.changes).filter(([stat]) => statType === "all" || stat === statType);
+      const changes = selectedStats.length ? selectedStats.flatMap(stat => {
+        const change = credit.changes[stat];
+        return change === undefined ? [] : [[stat, change] as const];
+      }) : Object.entries(credit.changes);
       return changes.length ? [{row, changes}] : [];
     });
     return credits.length ? [{game, event, credits}] : [];
@@ -70,7 +72,7 @@ export function MatchupStream({ rows, teams, unavailable }: { rows: MatchupPlaye
   const grouped = started.filter(game => feeds[game.id]?.snapshot.plays === null);
   const loading = started.some(game => !feeds[game.id] && !errors[game.id]);
   let emptyMessage = "Waiting for a reported stat change from a matchup player.";
-  if (statType !== "all") emptyMessage = "No matchup plays match this stat type yet.";
+  if (selectedStats.length) emptyMessage = "No matchup plays match the selected stat types yet.";
   if (loading) emptyMessage = "Loading matchup plays…";
   if (!started.length) {
     emptyMessage = "No matchup players have a game in progress or completed today.";
@@ -79,10 +81,16 @@ export function MatchupStream({ rows, teams, unavailable }: { rows: MatchupPlaye
   }
   const labels = (list: typeof games) => list.map(game => game.away.abbrev + "–" + game.home.abbrev).join(", ");
   return <section aria-label="Matchup stat stream" className="matchup-stream">
-    <div className="stream-filter"><Select label="Filter stream by stat type" value={statType} options={statOptions} onChange={value => {
-      setStatType(value);
-      setLimit(50);
-    }} /></div>
+    <Disclosure className="stream-filter" title={selectedStats.length ? `Stat types · ${selectedStats.join(", ")}` : "All stat types"}>
+      <div role="group" aria-label="Filter stream by stat type" className="stream-stat-options">
+        <label><input type="checkbox" checked={!selectedStats.length} onChange={() => { setSelectedStats([]); setLimit(50); }} />All stat types</label>
+        {statTypes.map(stat => <label key={stat}><input type="checkbox" checked={selectedStats.includes(stat)} onChange={event => {
+          const checked = event.currentTarget.checked;
+          setSelectedStats(previous => checked ? [...previous, stat] : previous.filter(value => value !== stat));
+          setLimit(50);
+        }} />{statLabels[stat]}</label>)}
+      </div>
+    </Disclosure>
     {delayed.length > 0 && <p role="status" className="today-stale">Updates delayed for {labels(delayed)}. Retrying automatically.</p>}
     {grouped.length > 0 && <p className="today-stale">Box score changes for {labels(grouped)} appear together when a new total arrives.</p>}
     {!items.length ? <Empty>{emptyMessage}</Empty> :

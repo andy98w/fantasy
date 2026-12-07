@@ -3,7 +3,17 @@ import { useEffect, useState } from "react";
 import { updateGameStream, type GameStream, type StreamSnapshot } from "@/lib/matchup-stream";
 import { matchupRowSlot, type MatchupPlayer } from "@/lib/matchup-players";
 import type { Team } from "@/lib/schema";
+import type { StreamStat } from "@/lib/stream-credits";
+import { Select } from "../ui/select";
 import { Empty } from "../ui/primitives";
+
+const statLabels: Record<StreamStat, string> = {
+  PTS: "Points", REB: "Rebounds", AST: "Assists", STL: "Steals", BLK: "Blocks",
+  "3PM": "Three-pointers made", TO: "Turnovers", FGM: "Field goals made",
+  FGA: "Field goal attempts", FTM: "Free throws made", FTA: "Free throw attempts",
+};
+const statOptions = [{ value: "all", label: "All stat types" },
+  ...Object.entries(statLabels).map(([value, label]) => ({ value, label }))];
 
 export function MatchupStream({ rows, teams, unavailable }: { rows: MatchupPlayer[]; teams: Team[]; unavailable: boolean }) {
   const games = [...new Map(rows.flatMap(row => row.game ? [[row.game.id, row.game] as const] : [])).values()];
@@ -44,29 +54,43 @@ export function MatchupStream({ rows, teams, unavailable }: { rows: MatchupPlaye
     return () => { controller.abort(); clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [gameIds]);
 
+  const [statType, setStatType] = useState("all");
+  const [limit, setLimit] = useState(50);
   const roster = new Map(rows.map(row => [row.game?.id + ":" + row.playerId, row]));
   const items = started.flatMap(game => (feeds[game.id]?.events ?? []).flatMap(event => {
     const credits = event.credits.flatMap(credit => {
       const row = roster.get(game.id + ":" + credit.playerId);
-      return row ? [{row, changes: credit.changes}] : [];
+      if (!row) return [];
+      const changes = Object.entries(credit.changes).filter(([stat]) => statType === "all" || stat === statType);
+      return changes.length ? [{row, changes}] : [];
     });
     return credits.length ? [{game, event, credits}] : [];
   })).sort((a,b) => b.event.time - a.event.time || b.game.startsAt.localeCompare(a.game.startsAt) || b.event.sequence - a.event.sequence);
-  const [limit, setLimit] = useState(50);
   const delayed = started.filter(game => errors[game.id]);
   const grouped = started.filter(game => feeds[game.id]?.snapshot.plays === null);
   const loading = started.some(game => !feeds[game.id] && !errors[game.id]);
-  if (!started.length) return <Empty>{unavailable ? "Today’s game feed is unavailable. Retrying automatically." : games.some(game => game.state === "scheduled") ? "The stream starts when a matchup player’s game tips off." : "No matchup players have a game in progress or completed today."}</Empty>;
+  let emptyMessage = "Waiting for a reported stat change from a matchup player.";
+  if (statType !== "all") emptyMessage = "No matchup plays match this stat type yet.";
+  if (loading) emptyMessage = "Loading matchup plays…";
+  if (!started.length) {
+    emptyMessage = "No matchup players have a game in progress or completed today.";
+    if (games.some(game => game.state === "scheduled")) emptyMessage = "The stream starts when a matchup player’s game tips off.";
+    if (unavailable) emptyMessage = "Today’s game feed is unavailable. Retrying automatically.";
+  }
   const labels = (list: typeof games) => list.map(game => game.away.abbrev + "–" + game.home.abbrev).join(", ");
   return <section aria-label="Matchup stat stream" className="matchup-stream">
+    <div className="stream-filter"><Select label="Filter stream by stat type" value={statType} options={statOptions} onChange={value => {
+      setStatType(value);
+      setLimit(50);
+    }} /></div>
     {delayed.length > 0 && <p role="status" className="today-stale">Updates delayed for {labels(delayed)}. Retrying automatically.</p>}
     {grouped.length > 0 && <p className="today-stale">Box score changes for {labels(grouped)} appear together when a new total arrives.</p>}
-    {!items.length ? <Empty>{loading ? "Loading matchup plays…" : "Waiting for a reported stat change from a matchup player."}</Empty> :
+    {!items.length ? <Empty>{emptyMessage}</Empty> :
       <ol>{items.slice(0,limit).map(({game, event, credits}) => <li key={game.id + ":" + event.id}>
         <div className="stream-clock"><strong>{event.clock}</strong><small>{game.away.abbrev} at {game.home.abbrev}</small></div>
         <div>{credits.map(({row, changes}) => <div className="stream-credit" key={row.playerId}>
           <strong>{row.name}</strong><small>{teams.find(t => t.id === row.teamId)?.abbrev}{matchupRowSlot(row) !== "active" && " · " + matchupRowSlot(row)}</small>
-          {Object.entries(changes).map(([stat, amount]) => <b key={stat}>{amount > 0 ? "+" : ""}{amount} {stat}</b>)}
+          {changes.map(([stat, amount]) => <b key={stat}>{amount > 0 ? "+" : ""}{amount} {stat}</b>)}
         </div>)}<small>{event.text}</small></div>
       </li>)}</ol>}
     {items.length > limit && <button type="button" className="button quiet" onClick={() => setLimit(value => value + 50)}>Show earlier plays</button>}

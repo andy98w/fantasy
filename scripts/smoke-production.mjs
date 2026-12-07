@@ -63,6 +63,16 @@ try {
   } finally { await mcp.close(); }
 
   const demo = JSON.parse(await readFile('lib/demo.json', 'utf8'));
+  const activeMatchup = demo.matchups.find(m => m.period === demo.league.matchupPeriod);
+  const scores = await fetch(`${base}/api/matchups/${activeMatchup.id}`);
+  assert.equal(scores.status, 200);
+  assert.equal(scores.headers.get('cache-control'), 'no-store');
+  const update = await scores.json();
+  assert.equal(update.fetchedAt, demo.matchupSyncedAt ?? demo.syncedAt);
+  assert.equal(update.matchup.id, activeMatchup.id);
+  assert.deepEqual(update.matchup.home.stats, activeMatchup.home.stats);
+  assert.deepEqual(update.matchup.away.stats, activeMatchup.away.stats);
+  assert.equal((await fetch(`${base}/api/matchups/999999`)).status, 404);
   const player = demo.players.find(p => p.teamId !== null);
   const postListing = body => fetch(`${base}/api/auction`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify(body) });
   const listing = { action: 'save', playerId: player.id, teamId: player.teamId, note: 'Assists', version: 0 };

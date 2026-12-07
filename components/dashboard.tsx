@@ -274,6 +274,9 @@ export default function Dashboard({
               </Button>
             </Toolbar>
             <MatchupBoard
+              key={`${data.league.id}-${data.league.season}-${matchupId ?? data.matchups[0]?.id}`}
+              league={data.league}
+              scoresFetchedAt={data.mode === "live" ? data.matchupSyncedAt ?? data.syncedAt : undefined}
               currentPeriod={data.league.matchupPeriod}
               streamRoster={data.forecastSchedule?.lineups ? {date: data.forecastSchedule.lineupDate, capturedAt: data.syncedAt,
                 players: data.players, lineups: data.forecastSchedule.lineups} : undefined}

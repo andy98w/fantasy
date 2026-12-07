@@ -274,6 +274,9 @@ export default function Dashboard({
               </Button>
             </Toolbar>
             <MatchupBoard
+              currentPeriod={data.league.matchupPeriod}
+              streamRoster={data.forecastSchedule?.lineups ? {date: data.forecastSchedule.lineupDate, capturedAt: data.syncedAt,
+                players: data.players, lineups: data.forecastSchedule.lineups} : undefined}
               recapRoster={recapRoster}
               today={today}
               players={data.players}

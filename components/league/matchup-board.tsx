@@ -9,7 +9,7 @@ import { MatchupClash } from "./matchup-clash";
 import { MatchupPlayers } from "./matchup-players";
 import { MotionNumber } from "../ui/motion";
 export function MatchupBoard({
-  matchup,
+  matchup, currentPeriod, streamRoster,
   teams,
   onDetails,
   players,
@@ -17,6 +17,7 @@ export function MatchupBoard({
   recapRoster,
   onPlayer,
 }: {
+  currentPeriod?: number; streamRoster?: RecapRoster;
   matchup?: Snapshot["matchups"][number];
   teams: Team[];
   onDetails?: () => void;
@@ -78,7 +79,7 @@ export function MatchupBoard({
         </div>
       </div>
       <CategoryComparison home={matchup.home} away={matchup.away} homeName={home.name} awayName={away.name} finished={matchup.result !== "UNDECIDED"} />
-      <MatchupPlayers key={matchup.id} matchup={matchup} teams={[home, away]} players={players} today={today} recapRoster={recapRoster} onPlayer={onPlayer} />
+      <MatchupPlayers key={matchup.id} streamEnabled={matchup.period === currentPeriod} streamRoster={streamRoster} matchup={matchup} teams={[home, away]} players={players} today={today} recapRoster={recapRoster} onPlayer={onPlayer} />
     </section>
   );
 }

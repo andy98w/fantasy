@@ -1,3 +1,4 @@
+import { espnCreditReader } from "./stream-credits";
 import { normalizeShots, type ShotReport } from "./shots";
 import { normalizePlayByPlay, type PlayByPlayReport } from "./play-by-play";
 import { z } from "zod";
@@ -82,5 +83,5 @@ export function normalizeGameBoxscore(payload: unknown, id: string, fetchedAt: s
     });
     return { id: team.team.id, players, totals };
   });
-  return { game, teams, fetchedAt, stale: false, shotReport: normalizeShots(payload, id, teams), playByPlay: normalizePlayByPlay(payload, [game.away.id, game.home.id]) };
+  return { game, teams, fetchedAt, stale: false, shotReport: normalizeShots(payload, id, teams), playByPlay: normalizePlayByPlay(payload, [game.away.id, game.home.id], espnCreditReader(teams.flatMap(team => team.players))) };
 }

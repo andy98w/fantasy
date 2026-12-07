@@ -13,6 +13,7 @@ const statLabels: Record<StreamStat, string> = {
   FGA: "Field goal attempts", FTM: "Free throws made", FTA: "Free throw attempts",
 };
 const statTypes = Object.keys(statLabels) as StreamStat[];
+const filterStorageKey = "fantasy.matchupStream.statTypes";
 
 export function MatchupStream({ rows, teams, unavailable }: { rows: MatchupPlayer[]; teams: Team[]; unavailable: boolean }) {
   const games = [...new Map(rows.flatMap(row => row.game ? [[row.game.id, row.game] as const] : [])).values()];
@@ -55,6 +56,34 @@ export function MatchupStream({ rows, teams, unavailable }: { rows: MatchupPlaye
 
   const [selectedStats, setSelectedStats] = useState<StreamStat[]>([]);
   const [limit, setLimit] = useState(50);
+  useEffect(() => {
+    function restoreFilters() {
+      try {
+        const saved: unknown = JSON.parse(window.localStorage.getItem(filterStorageKey) ?? "[]");
+        setSelectedStats(Array.isArray(saved) ? [...new Set(saved.filter((value): value is StreamStat =>
+          typeof value === "string" && Object.hasOwn(statLabels, value)))] : []);
+      } catch {
+        // Storage can be disabled or contain an older, unreadable preference.
+        setSelectedStats([]);
+      }
+    }
+    restoreFilters();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === filterStorageKey || event.key === null) restoreFilters();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  function changeFilters(next: StreamStat[]) {
+    setSelectedStats(next);
+    setLimit(50);
+    try {
+      if (next.length) window.localStorage.setItem(filterStorageKey, JSON.stringify(next));
+      else window.localStorage.removeItem(filterStorageKey);
+    } catch { /* The selection still applies while this stream is open. */ }
+  }
+
   const roster = new Map(rows.map(row => [row.game?.id + ":" + row.playerId, row]));
   const items = started.flatMap(game => (feeds[game.id]?.events ?? []).flatMap(event => {
     const credits = event.credits.flatMap(credit => {
@@ -83,11 +112,10 @@ export function MatchupStream({ rows, teams, unavailable }: { rows: MatchupPlaye
   return <section aria-label="Matchup stat stream" className="matchup-stream">
     <Disclosure className="stream-filter" title={selectedStats.length ? `Stat types · ${selectedStats.join(", ")}` : "All stat types"}>
       <div role="group" aria-label="Filter stream by stat type" className="stream-stat-options">
-        <label><input type="checkbox" checked={!selectedStats.length} onChange={() => { setSelectedStats([]); setLimit(50); }} />All stat types</label>
+        <label><input type="checkbox" checked={!selectedStats.length} onChange={() => changeFilters([])} />All stat types</label>
         {statTypes.map(stat => <label key={stat}><input type="checkbox" checked={selectedStats.includes(stat)} onChange={event => {
           const checked = event.currentTarget.checked;
-          setSelectedStats(previous => checked ? [...previous, stat] : previous.filter(value => value !== stat));
-          setLimit(50);
+          changeFilters(checked ? [...selectedStats, stat] : selectedStats.filter(value => value !== stat));
         }} />{statLabels[stat]}</label>)}
       </div>
     </Disclosure>

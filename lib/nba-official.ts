@@ -1,3 +1,4 @@
+import { officialCredits } from "./stream-credits";
 import { z } from "zod";
 import { nbaAbbrev, nbaDate, type NbaGame, type PerformanceDay } from "./nba";
 import { type BoxPlayer, type GameBoxscore } from "./game-boxscore";
@@ -96,13 +97,13 @@ export function officialPlays(payload: unknown, box: GameBoxscore, ids: Map<numb
     // coordinates stay missing; no inference from shot distance/type.
     const located = typeof a.xLegacy === "number" && typeof a.yLegacy === "number" && Number.isFinite(a.xLegacy) && Number.isFinite(a.yLegacy);
     return { id: String(a.actionNumber), text: a.description, period: { number: a.period }, clock: { displayValue: typeof a.clock === "string" ? nbaClock(a.clock) ?? "" : "" },
-      sequenceNumber: a.orderNumber, team: typeof a.teamId === "number" && a.teamId > 0 ? { id: `nba-team-${a.teamId}` } : undefined,
+      sequenceNumber: a.orderNumber, wallclock: a.timeActual, team: typeof a.teamId === "number" && a.teamId > 0 ? { id: `nba-team-${a.teamId}` } : undefined,
       scoringPlay: a.shotResult === "Made", awayScore: a.scoreAway === "" ? null : Number(a.scoreAway), homeScore: a.scoreHome === "" ? null : Number(a.scoreHome),
       shootingPlay: shooting, pointsAttempted: a.actionType === "3pt" ? 3 : 2,
       participants: [{ athlete: { id: String(ids.get(Number(a.personId)) ?? "") } }],
       coordinate: located ? { x: 25 + Number(a.xLegacy)/10, y: Number(a.yLegacy)/10 } : null };
   });
-  return { shotReport: normalizeShots({plays},box.game.id,box.teams), playByPlay: normalizePlayByPlay({plays},[box.game.home.id,box.game.away.id]) };
+  return { shotReport: normalizeShots({plays},box.game.id,box.teams), playByPlay: normalizePlayByPlay({plays},[box.game.home.id,box.game.away.id], (_, index) => officialCredits(data.game.actions[index], ids)) };
 }
 export function createOfficialNba(players: () => Promise<PlayerIdentity[]>, json = createPublicJson()) {
   async function schedule() {
@@ -135,7 +136,7 @@ export function createOfficialNba(players: () => Promise<PlayerIdentity[]>, json
     box.stale=feed.stale;
     if (details) {
       try {
-        const plays: PublicJson = await json(`https://cdn.nba.com/static/json/liveData/playbyplay/playbyplay_${match[1]}.json`,box.game.state==="final"?900_000:60_000);
+        const plays: PublicJson = await json(`https://cdn.nba.com/static/json/liveData/playbyplay/playbyplay_${match[1]}.json`,box.game.state==="final"?900_000:15_000);
         Object.assign(box,officialPlays(plays.payload,box,ids)); box.stale ||= plays.stale;
         box.fetchedAt=[box.fetchedAt,plays.fetchedAt].sort()[0];
       } catch { /* A play feed outage must not discard a usable box score. */ }

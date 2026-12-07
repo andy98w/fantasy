@@ -1,4 +1,5 @@
 "use client";
+import { MatchupStream } from "./matchup-stream";
 import { StickyTable } from "../ui/sticky-table";
 
 import type { RecapRoster } from "@/lib/recap-roster";
@@ -16,7 +17,8 @@ import { SortableHeader, useTableControls } from "../ui/table-controls";
 import { SearchField } from "../ui/search-field";
 import { Empty, Toolbar, Tabs } from "../ui/primitives";
 
-export function MatchupPlayers({ matchup, teams, players, today, recapRoster, onPlayer }: {
+export function MatchupPlayers({ matchup, teams, players, today, recapRoster, onPlayer, streamEnabled, streamRoster }: {
+  streamEnabled?: boolean; streamRoster?: RecapRoster;
   matchup: Snapshot["matchups"][number]; teams: Team[]; players: Player[]; today?: TodayData; recapRoster?: RecapRoster; onPlayer: (player: Player) => void;
 }) {
   const [selection, setPeriod] = useState<string>();
@@ -24,7 +26,8 @@ export function MatchupPlayers({ matchup, teams, players, today, recapRoster, on
   const { stats, statsDate, statsLabel, scheduleDate, scheduleLabel } = matchupPlayerPeriods(today, date);
   const schedule = selection === scheduleDate;
   const daily = selection !== "week";
-  const period = daily ? (schedule ? scheduleDate : statsDate) : "week";
+  const stream = streamEnabled && selection === "stream";
+  const period = stream ? "stream" : daily ? (schedule ? scheduleDate : statsDate) : "week";
   const fetchTomorrow = schedule && scheduleDate !== date;
   const [upcoming, setUpcoming] = useState<PerformanceDay>();
   useEffect(() => {
@@ -75,8 +78,10 @@ export function MatchupPlayers({ matchup, teams, players, today, recapRoster, on
   const groups = schedule ? [{ key: "schedule", label: null, rows }] : matchupPlayerGroups(rows, daily, recap);
   const columns = schedule ? [] : [daily ? "MIN" : "GP", ...(category === "all" ? CATEGORIES : [category])];
   return <section className="matchup-players" aria-label="Matchup player statistics">
-    <div className="section-heading"><h2>Players</h2><span>{daily ? `${schedule ? `${scheduleLabel} · ${displayDate}` : recap ? displayDate : "Today"} · ${schedule ? "Schedule" : "NBA stats"} · PT` : `Week ${matchup.period} · Lineup totals`}</span></div>
-    <div className="matchup-period"><Tabs label="Player stats period" value={period} onChange={value => { setPeriod(value); if (control.sort?.key === "MIN" || control.sort?.key === "GP" || control.sort?.key === "game") control.onSort("PTS", true); }} options={[{ value: "week", label: "Week" }, { value: statsDate, label: statsLabel }, { value: scheduleDate, label: scheduleLabel }]} /></div>
+    <div className="section-heading"><h2>Players</h2><span>{stream ? "Today · NBA play-by-play · PT" : daily ? `${schedule ? `${scheduleLabel} · ${displayDate}` : recap ? displayDate : "Today"} · ${schedule ? "Schedule" : "NBA stats"} · PT` : `Week ${matchup.period} · Lineup totals`}</span></div>
+    <div className="matchup-period"><Tabs label="Player stats period" value={period} onChange={value => { setPeriod(value); if (control.sort?.key === "MIN" || control.sort?.key === "GP" || control.sort?.key === "game") control.onSort("PTS", true); }} options={[{ value: "week", label: "Week" }, { value: statsDate, label: statsLabel }, { value: scheduleDate, label: scheduleLabel }, ...(streamEnabled ? [{ value: "stream", label: "Stream" }] : [])]} /></div>
+    {stream ? <MatchupStream key={date} teams={teams} unavailable={!today || today.date !== date || today.status === "error"}
+      rows={todayMatchupPlayers(matchup, players, today, date, streamRoster)} /> : <>
     {daily && !unavailable && (stale || slate?.boxscoreStatus === "partial" || slate?.boxscoreStatus === "error") && <p className="today-stale" role="status">{stale ? schedule ? "Showing saved schedule." : "Showing saved game stats." : "Some game stats are unavailable."}</p>}
     <Toolbar filters>
       <SearchField label="Search matchup players" value={control.query} onChange={control.setQuery} />
@@ -103,6 +108,6 @@ export function MatchupPlayers({ matchup, teams, players, today, recapRoster, on
         </tr>)}</tbody>)}
       </StickyTable>
       {!rows.length && <Empty>{daily ? unavailable ? schedule ? slate?.status === "error" ? "Schedule unavailable. Retrying automatically." : `Loading ${scheduleLabel.toLowerCase()}’s schedule…` : "Game stats are unavailable. Retrying automatically." : source.length ? "No players match these filters." : `No players from these teams have a game ${schedule ? scheduleLabel.toLowerCase() : recap ? `on ${displayDate}` : "today"}.` : "No players for this matchup."}</Empty>}
-    </div>
+    </div></>}
   </section>;
 }

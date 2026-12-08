@@ -1,3 +1,4 @@
+import { matchPlayerName } from "./player-name";
 import { z } from "zod";
 import { apiNbaBox, apiNbaGames, type PlayerIdentity } from "./api-nba";
 import type { CachedNba } from "./api-nba-store";
@@ -8,13 +9,12 @@ import type { PublicJson } from "./public-json";
 
 export type HistoryGame = { game:NbaGame; lines:DailyLine[]; display:Record<string,Record<string,string>>; complete:boolean };
 export type NbaHistory = { version:1; season:number; source:string; fetchedAt:string; stale:boolean; games:HistoryGame[] };
-const key=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
 function historicalPlayers(players:PlayerIdentity[],names:{name:string;team:string}[]) {
   // A unique complete name can follow a player after an NBA trade. Abbreviated
   // names still use the adapter's stricter current-team rule.
   return [...players,...names.flatMap(n=>{
-    const matches=players.filter(p=>key(p.name)===key(n.name));
-    return matches.length===1?[{...matches[0],nbaTeam:n.team}]:[];
+    const player = matchPlayerName(n.name, players);
+    return player ? [{...player, nbaTeam:n.team}] : [];
   })].filter((p,i,all)=>all.findIndex(x=>x.id===p.id&&x.nbaTeam===p.nbaTeam)===i);
 }
 function reconcile(g:NbaGame, rows:{team:string;points:number}[]) {
@@ -58,9 +58,9 @@ export function officialHistory(payload:PublicJson,schedule:{season:number;games
       if(typeof r.PLAYER_NAME!=="string"||typeof r.TEAM_ABBREVIATION!=="string"||typeof r.MIN!=="number") {complete=false;continue;}
       const stats=Object.fromEntries(Object.entries(counts).map(([name,field])=>[name,r[field]]));
       if(Object.values(stats).some(v=>typeof v!=="number"||!Number.isFinite(v)||v<0)||Number(stats.FGM)>Number(stats.FGA)||Number(stats.FTM)>Number(stats.FTA)||Number(stats["3PM"])>Number(stats["3PA"])) {complete=false;continue;}
-      const matches=players.filter(p=>key(p.name)===key(String(r.PLAYER_NAME)));
-      if(matches.length!==1)continue;
-      const p=matches[0];if(seen.has(p.id)){complete=false;continue;}seen.add(p.id);
+      const p = matchPlayerName(String(r.PLAYER_NAME), players);
+      if (!p) continue;
+      if(seen.has(p.id)){complete=false;continue;}seen.add(p.id);
       lines.push({playerId:p.id,gameId:game.id,minutes:r.MIN,stats:stats as Record<string,number>});
       display[p.id]={minutes:String(r.MIN),points:String(r.PTS),rebounds:String(r.REB),assists:String(r.AST),steals:String(r.STL),blocks:String(r.BLK),turnovers:String(r.TOV),fouls:String(r.PF??"—"),plusMinus:String(r.PLUS_MINUS??"—"),
         "fieldGoalsMade-fieldGoalsAttempted":`${r.FGM}-${r.FGA}`,"freeThrowsMade-freeThrowsAttempted":`${r.FTM}-${r.FTA}`,"threePointFieldGoalsMade-threePointFieldGoalsAttempted":`${r.FG3M}-${r.FG3A}`};

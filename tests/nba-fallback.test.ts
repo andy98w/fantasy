@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPublicJson } from "../lib/public-json";
-import { officialBox, officialGame, officialPlays, officialSchedule } from "../lib/nba-official";
+import { officialBox, officialPlayer, officialGame, officialPlays, officialSchedule } from "../lib/nba-official";
 import { createNbaFallback, type NbaSource } from "../lib/nba-fallback";
 import { sameNbaGame, type PerformanceDay } from "../lib/nba";
 import { apiHistory, historyPlayer, officialHistory } from "../lib/nba-history";
@@ -133,4 +133,20 @@ test("future Cup placeholders do not discard known fixtures or become verified e
   const official=createOfficialNba(async()=>players,async()=>({payload,fetchedAt:at,stale:false}));
   await assert.rejects(official.scoreboard("2026-12-17"),/unresolved/);
   assert.equal((await official.scoreboard(date)).games.length,1);
+});
+
+test("NBA live stats resolve Bobby Portis Jr. to his fantasy ID without conflating namesakes", () => {
+  const bobby = { id: 3064482, name: "Bobby Portis", nbaTeam: "MIA" };
+  const nbaPlayer = { ...raw.awayTeam.players[0], personId: 1626171, name: "Bobby Portis Jr." };
+  const fixture = { ...raw, awayTeam: { ...raw.awayTeam, teamTricode: "MIA", players: [nbaPlayer] } };
+  const { box, ids } = officialBox({game:fixture}, game.id, [bobby], at);
+  assert.equal(box.teams[0].players[0].id, bobby.id);
+  assert.equal(ids.get(nbaPlayer.personId), bobby.id);
+  const senior = { ...bobby, id: 2, name: "Bobby Portis Sr." };
+  const junior = { ...bobby, id: 3, name: "Bobby Portis Jr." };
+  assert.equal(officialPlayer("Bobby Portis Jr.", "IND", [bobby]), undefined);
+  assert.equal(officialPlayer("Bobby Portis Jr.", "MIA", [senior]), undefined);
+  assert.equal(officialPlayer("Bobby Portis", "MIA", [senior, junior]), undefined);
+  assert.equal(officialPlayer("Bobby Portis", "MIA", [junior]), junior);
+  assert.equal(officialPlayer("Bobby Portis Jr.", "MIA", [bobby, junior]), junior);
 });

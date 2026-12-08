@@ -1,3 +1,4 @@
+import { matchPlayerName } from "./player-name";
 import { officialCredits } from "./stream-credits";
 import { z } from "zod";
 import { nbaAbbrev, nbaDate, type NbaGame, type PerformanceDay } from "./nba";
@@ -9,10 +10,8 @@ import type { PlayerIdentity } from "./api-nba";
 
 export const NBA_OFFICIAL_ID = /^nba-(\d{10})$/;
 export const NBA_SCHEDULE_URL = "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json";
-const nameKey = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 export function officialPlayer(name: string, team: string, players: PlayerIdentity[]) {
-  const matches = players.filter(p => nameKey(p.name) === nameKey(name) && nbaAbbrev(p.nbaTeam) === nbaAbbrev(team));
-  return matches.length === 1 ? matches[0] : undefined;
+  return matchPlayerName(name, players.filter(p => nbaAbbrev(p.nbaTeam) === nbaAbbrev(team)));
 }
 const number = z.number().finite().nonnegative();
 const teamSchema = z.object({ teamId: z.number().int().positive(), teamTricode: z.string().min(2), teamName: z.string(), teamCity: z.string().optional(), score: number.nullish() });

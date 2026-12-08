@@ -1,3 +1,4 @@
+import { matchPlayerName, playerNameKey } from "./player-name";
 import { z } from "zod";
 import { nbaAbbrev, nbaDate, type NbaGame } from "./nba";
 import type { BoxPlayer, GameBoxscore } from "./game-boxscore";
@@ -51,7 +52,6 @@ const statSchema = z.object({ player: z.object({ id: z.number().int().positive()
   totReb: count, assists: count, pFouls: count, steals: count, turnovers: count, blocks: count,
   plusMinus: z.union([z.string(), z.number()]).nullable(), comment: z.string().nullable().optional(),
 });
-const nameKey = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 export function apiNbaBox(rows: unknown[], game: NbaGame, players: PlayerIdentity[], fetchedAt: string, stale = false): { box: GameBoxscore; lines: DailyLine[]; partial: boolean } {
   const id = Number(API_NBA_GAME.exec(game.id)?.[1]);
   if (!id) throw new Error("Invalid API-NBA game ID");
@@ -67,16 +67,16 @@ export function apiNbaBox(rows: unknown[], game: NbaGame, players: PlayerIdentit
     if (!team || !side || nbaAbbrev(r.team.code) !== side.abbrev) throw new Error("Wrong API-NBA team");
     const name = `${r.player.firstname} ${r.player.lastname}`.trim();
     const candidates = players.filter(p => nbaAbbrev(p.nbaTeam) === side.abbrev);
-    let matches = candidates.filter(p => nameKey(p.name) === nameKey(name));
+    let identity = matchPlayerName(name, candidates);
     // Some provider rows abbreviate only the first name. Require a unique
     // initial + full surname + team match, never a fuzzy or cross-team guess.
-    if (!matches.length && /^[a-z]\.?$/i.test(r.player.firstname.trim())) {
-      matches = candidates.filter(p => {
+    if (!identity && /^[a-z]\.?$/i.test(r.player.firstname.trim())) {
+      const matches = candidates.filter(p => {
         const [first, ...surname] = p.name.trim().split(/\s+/);
-        return nameKey(first).startsWith(nameKey(r.player.firstname)) && nameKey(surname.join(" ")) === nameKey(r.player.lastname);
+        return playerNameKey(first).startsWith(playerNameKey(r.player.firstname)) && playerNameKey(surname.join(" ")) === playerNameKey(r.player.lastname);
       });
+      if (matches.length === 1) identity = matches[0];
     }
-    const identity = matches.length === 1 ? matches[0] : undefined;
     // Unmapped rows remain visible, but cannot be mistaken for ESPN identities.
     const playerId = identity?.id ?? -r.player.id;
     if (playerId > 0 && resolved.has(playerId)) throw new Error("Duplicate API-NBA player identity");

@@ -14,25 +14,41 @@ const article = `<li class="NewsFeed-item" data-url="/fantasy/basketball/news/ex
 test("CBS matches the player and team, preserves lower bounds across New Year, and coalesces concurrent profiles", async () => {
   let calls = 0;
   const load = createCbsInjuryLoader(async url => {calls++;return new Response(String(url).includes("injuries") ? listing : article);},()=>now);
-  const [a,b] = await Promise.all([load(player,2027),load(player,2027)]);
+  const [a,b] = await Promise.all([load(player,2027,[player]),load(player,2027,[player])]);
   assert.equal(calls,2);
   assert.deepEqual(a,b);
   assert.equal(a?.report?.estimatedReturn,"2027-01-02");
   assert.equal(a?.report?.returnKind,"earliest");
   assert.match(a!.report!.summary,/shoulder/);
-  assert.equal(await load({...player,nbaTeam:"ATL"},2027),null);
-  assert.equal(await load(player,2026),null);
+  assert.equal(await load({...player,nbaTeam:"ATL"},2027,[player]),null);
+  assert.equal(await load(player,2026,[player]),null);
 });
 test("a reevaluation stays undated, unrelated player articles are omitted and expired data is dropped",async()=>{
   let clock = now, down = false;
   const load = createCbsInjuryLoader(async url => down ? new Response(null,{status:503}) :
     new Response(String(url).includes("injuries") ? listing.replace("Expected to be out until at least Jan 2","Reevaluation Jan 2") : article.replace('data-id="123"','data-id="456"')),()=>clock);
-  const first = await load(player,2027);
+  const first = await load(player,2027,[player]);
   assert.equal(first?.report?.estimatedReturn,null);
   assert.equal(first?.report?.reevaluation,true);
   assert.equal(first?.report?.detailUrl,undefined);
   down=true;clock+=3_600_000;
-  assert.equal((await load(player,2027))?.stale,true);
+  assert.equal((await load(player,2027,[player]))?.stale,true);
   clock+=86_400_000;
-  assert.equal(await load(player,2027),null);
+  assert.equal(await load(player,2027,[player]),null);
+});
+
+test("CBS suffix matches must be unique on both the injury list and the team's roster", async () => {
+  const junior = { ...player, name: "Example Player Jr." };
+  const senior = { ...player, id: 12, name: "Example Player Sr." };
+  const loader = (index: string) => createCbsInjuryLoader(async url =>
+    new Response(String(url).includes("injuries") ? index : article), () => now);
+  const plain = loader(listing);
+  assert.equal((await plain(junior, 2027, [junior]))?.report?.playerId, junior.id);
+  assert.equal(await plain(junior, 2027, [junior, senior]), null);
+  const named = loader(listing.replace('>Example Player<', '>Example Player Jr.<'));
+  assert.equal((await named(player, 2027, [player]))?.report?.playerId, player.id);
+  assert.equal(await named(senior, 2027, [senior]), null);
+  const row = listing.split("<tbody>")[1].split("</tbody>")[0];
+  const duplicate = loader(listing.replace('</tbody>', row + '</tbody>'));
+  assert.equal(await duplicate(junior, 2027, [junior]), null);
 });

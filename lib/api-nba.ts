@@ -73,7 +73,8 @@ export function apiNbaBox(rows: unknown[], game: NbaGame, players: PlayerIdentit
     if (!identity && /^[a-z]\.?$/i.test(r.player.firstname.trim())) {
       const matches = candidates.filter(p => {
         const [first, ...surname] = p.name.trim().split(/\s+/);
-        return playerNameKey(first).startsWith(playerNameKey(r.player.firstname)) && playerNameKey(surname.join(" ")) === playerNameKey(r.player.lastname);
+        return playerNameKey(first).startsWith(playerNameKey(r.player.firstname))
+          && !!matchPlayerName(r.player.lastname, [{ name: surname.join(" ") }]);
       });
       if (matches.length === 1) identity = matches[0];
     }

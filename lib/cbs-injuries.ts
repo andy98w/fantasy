@@ -1,3 +1,5 @@
+import { matchPlayerName } from "./player-name";
+import type { PlayerIdentity } from "./api-nba";
 import { parse } from "node-html-parser";
 import { nbaAbbrev, nbaDate } from "./nba";
 import type { InjuryReport, PlayerInjury } from "./player-injury";
@@ -6,9 +8,8 @@ const base = "https://www.cbssports.com";
 const indexUrl = base + "/nba/injuries/";
 const day = 86_400_000;
 const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
-const nameKey = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-const identity = (name: string, team: string) => nbaAbbrev(team) + ":" + nameKey(name);
 type Listing = Omit<InjuryReport, "playerId"> & { profile: string };
+type Entry = { name: string; team: string; listing: Listing };
 
 function isoDay(year: number, month: string, date: string) {
   const value = new Date(Date.UTC(year, months.indexOf(month), Number(date), 12));
@@ -21,7 +22,7 @@ export function parseCbsInjuries(html: string, now: number) {
   const title = root.querySelector("title")?.text ?? "";
   const season = /NBA Injury Report and Status (20\d\d)-(\d\d)/.exec(title);
   if (!season || (Number(season[1]) + 1) % 100 !== Number(season[2])) throw Error("Unknown CBS injury season");
-  const entries = new Map<string, Listing | null>();
+  const entries: Entry[] = [];
   const today = nbaDate(new Date(now));
   for (const section of root.querySelectorAll(".TableBaseWrapper")) {
     const teamLink = section.querySelector(".TeamName a")?.getAttribute("href") ?? "";
@@ -43,13 +44,12 @@ export function parseCbsInjuries(html: string, now: number) {
       const earliest = /^Expected to be out until at least (\w{3}) (\d{1,2})$/i.exec(outlook);
       const year = Number(updated.slice(0,4));
       const estimate = earliest ? [year, year+1].map(y=>isoDay(y,earliest[1],earliest[2])).find(d=>d && d >= updated) : null;
-      const key = identity(name, team);
-      entries.set(key, entries.has(key) ? null : { status: earliest ? "Out" : outlook, injury, estimatedReturn: estimate ?? null,
+      entries.push({ name, team: nbaAbbrev(team), listing: { status: earliest ? "Out" : outlook, injury, estimatedReturn: estimate ?? null,
         returnKind: earliest ? "earliest" : undefined, reportedAt: updated + "T12:00:00Z", summary: "", report: "",
-        reevaluation: /re[ -]?evaluat/i.test(outlook), source: "CBS Sports", url: indexUrl, profile: base + path });
+        reevaluation: /re[ -]?evaluat/i.test(outlook), source: "CBS Sports", url: indexUrl, profile: base + path } });
     }
   }
-  if (!entries.size) throw Error("CBS injury table unavailable");
+  if (!entries.length) throw Error("CBS injury table unavailable");
   return { season: Number(season[1])+1, entries };
 }
 
@@ -77,7 +77,7 @@ export function createCbsInjuryLoader(request = fetch, clock = Date.now) {
     if (!response.ok) throw Error("CBS injuries unavailable");
     return response.text();
   }
-  return async (player: { id: number; name: string; nbaTeam: string }, season: number): Promise<PlayerInjury | null> => {
+  return async (player: PlayerIdentity, season: number, roster: PlayerIdentity[]): Promise<PlayerInjury | null> => {
     if (!pending && clock() >= retry) {
       pending = html(indexUrl).then(body => {
         saved = parseCbsInjuries(body,clock()); fetched = clock(); retry = fetched + 900_000; details.clear();
@@ -85,8 +85,10 @@ export function createCbsInjuryLoader(request = fetch, clock = Date.now) {
     }
     await pending;
     if (saved?.season !== season || clock()-fetched >= day) return null;
-    const listing = saved.entries.get(identity(player.name,player.nbaTeam));
-    if (!listing) return null;
+    const team = nbaAbbrev(player.nbaTeam);
+    const entry = matchPlayerName(player.name, saved.entries.filter(row => row.team === team));
+    if (!entry || matchPlayerName(entry.name, roster.filter(p => nbaAbbrev(p.nbaTeam) === team))?.id !== player.id) return null;
+    const { listing } = entry;
     const {profile, ...report} = listing;
     const stale = clock()-fetched >= 900_000;
     let cached = details.get(profile);

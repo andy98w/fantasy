@@ -29,7 +29,7 @@ export async function loadPlayerInjury(id:string,season:string):Promise<PlayerIn
   try {saved=await primaryInjury(id,season);if(!saved.stale && saved.report && (saved.report.summary || saved.report.report || saved.report.estimatedReturn))return saved;}catch{/* Roster status and collected news remain available. */}
   const snapshot=(await loadLeague()).snapshot,player=snapshot?.players.find(p=>p.id===Number(id));
   if(!snapshot||!player||snapshot.league.season!==Number(season)||Date.now()-Date.parse(snapshot.syncedAt)>=86_400_000){if(saved)return saved;throw new Error("Injury report unavailable");}
-  const backup = await cbsInjury(player, Number(season));
+  const backup = await cbsInjury(player, Number(season), snapshot.players);
   if (backup && (!backup.stale || !saved?.report)) return backup;
   if (saved?.report || saved && !saved.stale) return saved;
   if (backup) return backup;

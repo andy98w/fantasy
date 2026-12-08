@@ -253,3 +253,16 @@ test("season access denial cools only that query; quota denial still pauses the 
   await assert.rejects(request('/games?id=44',1));
   assert.equal(calls,3);
 });
+
+test("an initial plus a suffixed surname must identify one teammate", () => {
+  const bobby = { id: 3064482, name: "Bobby Portis", nbaTeam: "NYK" };
+  function resolve(lastname: string, candidates: typeof bobby[]) {
+    const incoming = { ...row, player: { ...row.player, firstname: "B.", lastname } };
+    return apiNbaBox([incoming, homeRow], game, [...candidates, ...identities], at).box.teams[0].players[0].id;
+  }
+  const junior = { ...bobby, name: "Bobby Portis Jr." };
+  assert.equal(resolve("Portis Jr.", [bobby]), bobby.id);
+  assert.equal(resolve("Portis", [junior]), bobby.id);
+  assert.equal(resolve("Portis Sr.", [junior]), -row.player.id);
+  assert.equal(resolve("Portis", [junior, { ...bobby, id: 2, name: "Brian Portis" }]), -row.player.id);
+});

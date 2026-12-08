@@ -1,3 +1,5 @@
+import { hasPlayerNameSuffix, matchPlayerName } from "./player-name";
+
 // Per-play counts. Shooting percentages use the underlying makes and attempts.
 export type StreamStat = "PTS" | "REB" | "AST" | "STL" | "BLK" | "TO" | "3PM" | "FGM" | "FGA" | "FTM" | "FTA";
 export type StatCredit = { playerId: number; changes: Partial<Record<StreamStat, number>> };
@@ -25,19 +27,17 @@ export function officialCredits(action: Record<string, unknown>, ids: Map<number
   return credits;
 }
 
-const nameKey = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[.’']/g, "").toLowerCase().trim();
-
-// ESPN descriptions identify each participant's role, including the assister or stealer.
+// ESPN describes the shooter's, assister's and defender's roles in the play text.
 export function espnCreditReader(players: {id: number; name: string}[]) {
-  const names = new Map<string, number | null>();
-  for (const p of players) {
-    const key = nameKey(p.name);
-    names.set(key, names.has(key) ? null : p.id);
+  const ids = new Map<string, number | undefined>();
+  function resolve(name: string) {
+    if (!ids.has(name)) ids.set(name, matchPlayerName(name, players)?.id);
+    return ids.get(name);
   }
   return (play: { text: string; scoringPlay?: boolean; scoreValue?: number }) => {
     const credits: StatCredit[] = [];
     function add(name: string | undefined, changes: StatCredit["changes"]) {
-      const playerId = name && names.get(nameKey(name));
+      const playerId = name && resolve(name);
       if (playerId) credits.push({ playerId, changes });
     }
     const text = play.text, shot = text.match(/^(.+?) (makes|misses) (.+)/i);
@@ -52,9 +52,16 @@ export function espnCreditReader(players: {id: number; name: string}[]) {
     } else if (/rebound/i.test(text)) {
       add(text.match(/^(.+?) (?:offensive|defensive) rebound/i)?.[1], { REB: 1 });
     } else if (/turnover/i.test(text)) {
-      const prefix = nameKey(text.split(" (")[0]);
-      const candidates = [...names].filter(([name]) => prefix.startsWith(name + " "));
-      if (candidates.length === 1 && candidates[0][1]) credits.push({playerId: candidates[0][1], changes:{ TO: 1 }});
+      // The turnover type follows the player's name ("bad pass turnover", etc.).
+      const words = text.split(" (")[0].trim().split(/\s+/);
+      words.pop(); // turnover
+      while (words.length) {
+        const prefix = words.join(" ");
+        const playerId = resolve(prefix);
+        if (playerId) credits.push({ playerId, changes: { TO: 1 } });
+        if (playerId || hasPlayerNameSuffix(prefix)) break;
+        words.pop();
+      }
       add(text.match(/\(([^()]+) steals?\)/i)?.[1], { STL: 1 });
     }
     return credits;

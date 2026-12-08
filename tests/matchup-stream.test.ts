@@ -30,3 +30,19 @@ test("box-score fallback emits only observed changes and replaces them when play
   const first = updateGameStream(minus,{...make(4,10),plays:[official]});
   assert.deepEqual(updateGameStream(first,{...make(5,10),plays:[corrected]}).events,[corrected]);
 });
+
+test("ESPN stream credits resolve omitted suffixes in every role and skip conflicting identities", () => {
+  const bobby = { id: 1, name: "Bobby Portis" };
+  const junior = { id: 2, name: "Gary Trent Jr." };
+  const read = espnCreditReader([bobby, junior]);
+  assert.deepEqual(read({ text: "Bobby Portis Jr. makes layup (Gary Trent assists)" }), [
+    { playerId: 1, changes: { PTS: 2, FGM: 1, FGA: 1 } }, { playerId: 2, changes: { AST: 1 } }
+  ]);
+  assert.deepEqual(read({ text: "Gary Trent bad pass turnover (Bobby Portis Jr. steals)" }), [
+    { playerId: 2, changes: { TO: 1 } }, { playerId: 1, changes: { STL: 1 } }
+  ]);
+  assert.deepEqual(read({ text: "Gary Trent Sr. bad pass turnover" }), []);
+  const ambiguous = espnCreditReader([junior, { id: 3, name: "Gary Trent Sr." }]);
+  assert.deepEqual(ambiguous({ text: "Gary Trent defensive rebound" }), []);
+  assert.deepEqual(ambiguous({ text: "Gary Trent Jr. offensive foul turnover" }), [{ playerId: 2, changes: { TO: 1 } }]);
+});

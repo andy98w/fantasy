@@ -45,11 +45,11 @@ export function matchupPlayerPeriods(today: TodayData | undefined, date: string)
   return { stats, statsDate, statsLabel, scheduleDate, scheduleLabel: hasRecap ? "Today" : "Tomorrow" };
 }
 
-/** One day's NBA stats; recaps use dated membership and slots when retained. */
-export function todayMatchupPlayers(matchup: Snapshot["matchups"][number], players: Player[], today: PerformanceDay | undefined, date: string, recapRoster?: RecapRoster): MatchupPlayer[] {
+/** One day's NBA stats, using the fantasy lineup effective on that date when available. */
+export function todayMatchupPlayers(matchup: Snapshot["matchups"][number], players: Player[], today: PerformanceDay | undefined, date: string, dayRoster?: RecapRoster, currentDate?: string): MatchupPlayer[] {
   if (!today || today.date !== date || today.status === "error") return [];
   const games = today.games.filter(game => nbaDate(new Date(game.startsAt)) === date);
-  const dated = recapRoster?.date === date ? recapRoster : undefined;
+  const dated = dayRoster?.date === date ? dayRoster : undefined;
   const profiles = new Map(players.map(player => [player.id, player]));
   const datedPlayers = new Map(dated?.players.map(player => [player.id, player]));
   const roster = dated ? dated.lineups.flatMap(team => team.entries.flatMap(entry => {
@@ -62,10 +62,11 @@ export function todayMatchupPlayers(matchup: Snapshot["matchups"][number], playe
     const scheduled = games.filter(game => [game.home.abbrev, game.away.abbrev].includes(nbaAbbrev(player.nbaTeam)));
     const playerGames = lines.length ? games.filter(game => lines.some(line => line.gameId === game.id)) : scheduled;
     return playerGames.map(game => {
+      const slotKnown = date === currentDate || (dated && Date.parse(dated.capturedAt) >= Date.parse(game.startsAt));
       const line = ["live", "final", "suspended"].includes(game.state) ? lines.find(line => line.gameId === game.id) : undefined;
       return { playerId: player.id, name: player.name, player: profiles.get(player.id) ?? player, teamId: player.teamId!, game,
         // A pre-tip capture is not proof of a locked historical lineup.
-        lineupSlot: dated ? Date.parse(dated.capturedAt) >= Date.parse(game.startsAt) ? player.slot : null : undefined,
+        lineupSlot: dated ? (slotKnown ? player.slot : null) : undefined,
         stats: line ? { ...line.stats, GP: 1, MIN: line.minutes,
           "FG%": line.stats.FGA > 0 ? line.stats.FGM / line.stats.FGA : null,
           "FT%": line.stats.FTA > 0 ? line.stats.FTM / line.stats.FTA : null } : {} };

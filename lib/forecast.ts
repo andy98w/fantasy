@@ -124,9 +124,8 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
   for (const entry of dailyRoster?.entries ?? []) {
     const player = playerById.get(entry.playerId);
     if (!player) return fail(`Today’s lineup player ${entry.playerId} is unavailable.`);
-    dailyPlayers.push(player);
+    dailyPlayers.push({ ...player, slot: entry.slot });
   }
-  const lineupPool = [...new Map([...fullRoster, ...dailyPlayers].map(player => [player.id, player])).values()];
   const counts = new Map<number, number>();
   const add = (player: Player, fraction: number) => {
     if (!(fraction > 0)) return;
@@ -146,6 +145,7 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
     current && game.date === date && (Date.parse(game.startsAt) <= now || live?.state === "live" || live?.state === "final");
   const returning = roster.filter(p => p.slot === "IR" && schedule.games.some(game => {
     if (!days.includes(game.date) || ![nbaAbbrev(game.home), nbaAbbrev(game.away)].includes(nbaAbbrev(p.nbaTeam))) return false;
+    if (game.date === date && dailyRoster && !dailySlots.has(p.id)) return false;
     const live = gameState(game);
     return !isLocked(game, live) && !["cancelled", "postponed", "suspended"].includes(live?.state ?? "") && canPlay(p, game.date);
   }));
@@ -157,19 +157,16 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
     const gameFor = (p: Player) => games.find(g => [nbaAbbrev(g.home), nbaAbbrev(g.away)].includes(nbaAbbrev(p.nbaTeam)));
     const slots = [...schedule.slots];
     const candidates: Player[] = [];
-    for (const sourcePlayer of lineupPool) {
-      let player = sourcePlayer;
+    // Today's scoring roster can differ from current ownership until tomorrow.
+    const dated = current && day === date && dailyRoster;
+    const pool = dated ? dailyPlayers : fullRoster;
+    const lockedPregame: number[] = [];
+    for (const player of pool) {
       const game = gameFor(player);
       if (!game) continue;
       const live = gameState(game);
       const locked = isLocked(game, live);
-      // Started games belong to the dated lineup, even after ownership changes.
-      if (locked && dailyRoster) {
-        if (!dailySlots.has(player.id)) continue;
-        player = { ...player, slot: dailySlots.get(player.id)! };
-      }
-      // Current ownership controls unlocked/future games. Omissions cannot reopen locks.
-      if (!roster.includes(sourcePlayer) && !locked) continue;
+      if (!locked && (dated ? options.omittedPlayerIds?.includes(player.id) : !roster.includes(player))) continue;
       const available = canPlay(player, day, locked);
       if (!available) {
         if (!excluded.some(p => p.id === player.id)) excluded.push(player);
@@ -186,13 +183,18 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
         slots.splice(slot, 1);
         const fresh = today?.status === "ready" && today.date === date && today.fetchedAt && Math.abs(now - Date.parse(today.fetchedAt)) < 90_000;
         if (!fresh || !live || live.remainingFraction == null) return fail("Live game status unavailable.");
-        if (live.state === "live" && available) { result.liveGames++; add(player, live.remainingFraction); }
+        if (available && live.state === "scheduled" && live.remainingFraction === 1) {
+          // Fantasy slots can lock at scheduled tip before the NBA game starts.
+          lockedPregame.push(player.id);
+          result.games++;
+          add(player, 1);
+        } else if (live.state === "live" && available) { result.liveGames++; add(player, live.remainingFraction); }
       } else if (available) {
         candidates.push(player);
       }
     }
     const plan = dailyLineupPlan(candidates, slots, p => outlookScores.get(p.id) ?? 0), selected = plan.players;
-    result.days.push({ date: day, lockedSlots: schedule.slots.length - slots.length, selectedPlayerIds: selected.map(p => p.id), openSlots: plan.openSlots, benchedPlayerIds: candidates.filter(p => !selected.includes(p)).map(p => p.id) });
+    result.days.push({ date: day, lockedSlots: schedule.slots.length - slots.length, selectedPlayerIds: [...lockedPregame, ...selected.map(p => p.id)], openSlots: plan.openSlots, benchedPlayerIds: candidates.filter(p => !selected.includes(p)).map(p => p.id) });
     result.games += selected.length;
     result.benched += candidates.length - selected.length;
     for (const player of selected) add(player, 1);

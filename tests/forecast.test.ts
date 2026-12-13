@@ -283,15 +283,30 @@ test("a started traded player remains with the old lineup and cannot count live 
   assert.equal(newTeam.side.stats.PTS,100); // 80 scored + 20 tomorrow
 });
 
-test("a pickup may fill an unlocked slot before tipoff, while dropped players cannot", () => {
+test("before tipoff the scoring-day roster controls eligibility, then current ownership takes over tomorrow", () => {
   const {data,today} = changedOwnershipFixture();
   const time=Date.parse("2026-10-29T23:00:00Z");data.syncedAt=new Date(time).toISOString();
   today.games[0].state="scheduled";
   const result=projectTeam(data,1,schedule.windows[0],time,today);
   assert.equal(result.issue,null);
   assert.equal(result.days[0].lockedSlots,0);
-  assert.ok(!result.players.some(row=>row.player.id===1));
+  assert.deepEqual(result.days[0].selectedPlayerIds,[1]);
+  assert.deepEqual(result.days[1].selectedPlayerIds,[2]);
   assert.equal(result.games,2);
+});
+
+test("a locked starter still has a full game left when the live feed confirms pregame", () => {
+  const { data, time, today } = changedOwnershipFixture();
+  today.games[0].state = "scheduled";
+  today.games[0].remainingFraction = 1;
+  const result = projectTeam(data, 1, schedule.windows[0], time, today);
+  assert.equal(result.issue, null);
+  assert.equal(result.games, 2);
+  assert.equal(result.liveGames, 0);
+  assert.equal(result.days[0].lockedSlots, 1);
+  assert.deepEqual(result.days[0].selectedPlayerIds, [1]);
+  assert.deepEqual(result.days[0].benchedPlayerIds, [3]);
+  assert.equal(result.side.stats.PTS, 140);
 });
 
 test("missing lineup slots name the player and old snapshots remain conservative", () => {

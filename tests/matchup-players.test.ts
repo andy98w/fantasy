@@ -185,3 +185,22 @@ test("Tomorrow uses the next Pacific date across year rollover and keeps schedul
   assert.equal(matchupPlayerGroups(rows, true)[0].key, "inactive");
   assert.deepEqual(todayMatchupPlayers(matchup, [player], slate, "2026-12-31"), []);
 });
+
+test("a same-day drop keeps the dated lineup slot and stats until the scoring day changes", () => {
+  const snapshot = snapshotSchema.parse(demo), matchup = snapshot.matchups[0];
+  const dropped = { ...snapshot.players[0], teamId: null, slot: null, nbaTeam: "NYK" };
+  const pickup = { ...dropped, id: dropped.id + 1, teamId: matchup.home.teamId, slot: "PF" };
+  const players = [dropped, pickup];
+  const lineup = { date, capturedAt: "2026-11-02T15:00:00Z", players,
+    lineups: [{ teamId: matchup.home.teamId, entries: [{ playerId: dropped.id, slot: "PF" }] }] };
+  const slate: TodayData = { date, fetchedAt: null, status: "ready", games: [game],
+    performances: [{ playerId: dropped.id, gameId: game.id, minutes: 20, stats: { PTS: 11 } }] };
+  for (const state of ["scheduled", "live", "final"] as const) {
+    const rows = todayMatchupPlayers(matchup, players, { ...slate, games: [{ ...game, state }] }, date, lineup, date);
+    assert.deepEqual(rows.map(r => [r.playerId, r.teamId, r.lineupSlot, r.stats.PTS]),
+      [[dropped.id, matchup.home.teamId, "PF", state === "scheduled" ? undefined : 11]]);
+  }
+  const tomorrow = nextDate(date);
+  const next = { ...slate, date: tomorrow, games: [{ ...game, startsAt: "2026-11-04T00:00:00Z" }] };
+  assert.deepEqual(todayMatchupPlayers(matchup, players, next, tomorrow, lineup, date).map(r => r.playerId), [pickup.id]);
+});

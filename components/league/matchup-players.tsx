@@ -17,8 +17,8 @@ import { SortableHeader, useTableControls } from "../ui/table-controls";
 import { SearchField } from "../ui/search-field";
 import { Empty, Toolbar, Tabs } from "../ui/primitives";
 
-export function MatchupPlayers({ matchup, teams, players, today, recapRoster, onPlayer, streamEnabled, streamRoster }: {
-  streamEnabled?: boolean; streamRoster?: RecapRoster;
+export function MatchupPlayers({ matchup, teams, players, today, recapRoster, onPlayer, streamEnabled, todayRoster }: {
+  streamEnabled?: boolean; todayRoster?: RecapRoster;
   matchup: Snapshot["matchups"][number]; teams: Team[]; players: Player[]; today?: TodayData; recapRoster?: RecapRoster; onPlayer: (player: Player) => void;
 }) {
   const [selection, setPeriod] = useState<string>();
@@ -66,7 +66,8 @@ export function MatchupPlayers({ matchup, teams, players, today, recapRoster, on
   const displayDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${slateDate}T12:00:00Z`));
   const unavailable = !slate || slate.status === "error";
   const stale = slate?.status === "stale";
-  const source = daily ? todayMatchupPlayers(matchup, players, slate, slateDate, recap ? recapRoster : undefined) : matchupPlayers(matchup, players);
+  const roster = slateDate === date ? todayRoster : recap ? recapRoster : undefined;
+  const source = daily ? todayMatchupPlayers(matchup, players, slate, slateDate, roster, date) : matchupPlayers(matchup, players);
   const [team, setTeam] = useState("all");
   const [category, setCategory] = useState("all");
   const control = useTableControls(source.filter(row => team === "all" || String(row.teamId) === team), {
@@ -81,7 +82,7 @@ export function MatchupPlayers({ matchup, teams, players, today, recapRoster, on
     <div className="section-heading"><h2>Players</h2><span>{stream ? "Today · NBA play-by-play · PT" : daily ? `${schedule ? `${scheduleLabel} · ${displayDate}` : recap ? displayDate : "Today"} · ${schedule ? "Schedule" : "NBA stats"} · PT` : `Week ${matchup.period} · Lineup totals`}</span></div>
     <div className="matchup-period"><Tabs label="Player stats period" value={period} onChange={value => { setPeriod(value); if (control.sort?.key === "MIN" || control.sort?.key === "GP" || control.sort?.key === "game") control.onSort("PTS", true); }} options={[{ value: "week", label: "Week" }, { value: statsDate, label: statsLabel }, { value: scheduleDate, label: scheduleLabel }, ...(streamEnabled ? [{ value: "stream", label: "Stream" }] : [])]} /></div>
     {stream ? <MatchupStream key={date} teams={teams} unavailable={!today || today.date !== date || today.status === "error"}
-      rows={todayMatchupPlayers(matchup, players, today, date, streamRoster)} /> : <>
+      rows={todayMatchupPlayers(matchup, players, today, date, todayRoster, date)} /> : <>
     {daily && !unavailable && (stale || slate?.boxscoreStatus === "partial" || slate?.boxscoreStatus === "error") && <p className="today-stale" role="status">{stale ? schedule ? "Showing saved schedule." : "Showing saved game stats." : "Some game stats are unavailable."}</p>}
     <Toolbar filters>
       <SearchField label="Search matchup players" value={control.query} onChange={control.setQuery} />
@@ -95,7 +96,7 @@ export function MatchupPlayers({ matchup, teams, players, today, recapRoster, on
       <StickyTable className="data-table weekly-players-table">
         <thead><tr><SortableHeader column="name" sort={control.sort} onSort={control.onSort} descending={false} className="identity-col">Player</SortableHeader><SortableHeader column="status" sort={control.sort} onSort={control.onSort} descending={false}>Current status</SortableHeader><SortableHeader column="percentRostered" sort={control.sort} onSort={control.onSort} title={ROSTERED_TITLE}>% rostered</SortableHeader><SortableHeader column="team" sort={control.sort} onSort={control.onSort} descending={false}>Team</SortableHeader>{daily && <SortableHeader column="game" sort={control.sort} onSort={control.onSort} descending={false}>Game</SortableHeader>}{columns.map(key => <SortableHeader key={key} column={key} sort={control.sort} onSort={control.onSort} descending={key !== "TO"}>{key}</SortableHeader>)}</tr></thead>
         {groups.map(group => <tbody key={group.key}>
-          {group.label && <tr className="matchup-lineup-divider"><th scope="rowgroup" colSpan={columns.length + 4 + Number(daily)} title={recap ? "Saved fantasy lineup for the displayed date." : "Based on current fantasy roster slots. Bench and IR NBA stats are shown for reference."}>{group.label}</th></tr>}
+          {group.label && <tr className="matchup-lineup-divider"><th scope="rowgroup" colSpan={columns.length + 4 + Number(daily)} title={roster?.date === slateDate ? "Fantasy lineup for the displayed date." : "Based on current fantasy roster slots. Bench and IR NBA stats are shown for reference."}>{group.label}</th></tr>}
           {group.rows.map(row => <tr key={`${row.teamId}:${row.playerId}:${row.game?.id ?? "week"}`}>
           <td className="identity-col"><button className="identity" disabled={!row.player} onClick={() => row.player && onPlayer(row.player)}>
             <PlayerAvatar player={{ id: row.playerId, name: row.name }} /><span><strong>{row.name}</strong><small>{row.player ? `${row.player.nbaTeam} / ${row.player.position}` : ""}{daily && (schedule ? matchupRowSlot(row) === "ir" : ["bench", "ir"].includes(matchupRowSlot(row, recap))) && <span className="matchup-slot-label"> · {schedule ? "IR now" : matchupRowSlot(row, recap) === "bench" ? "Bench" : "IR"}</span>}</small></span>

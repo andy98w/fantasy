@@ -278,7 +278,7 @@ export default function Dashboard({
               league={data.league}
               scoresFetchedAt={data.mode === "live" ? data.matchupSyncedAt ?? data.syncedAt : undefined}
               currentPeriod={data.league.matchupPeriod}
-              streamRoster={data.forecastSchedule?.lineups ? {date: data.forecastSchedule.lineupDate, capturedAt: data.syncedAt,
+              todayRoster={data.forecastSchedule?.lineups ? {date: data.forecastSchedule.lineupDate, capturedAt: data.syncedAt,
                 players: data.players, lineups: data.forecastSchedule.lineups} : undefined}
               recapRoster={recapRoster}
               today={today}

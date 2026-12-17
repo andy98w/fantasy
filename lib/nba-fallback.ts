@@ -91,13 +91,16 @@ export function createNbaFallback(sources:NbaSource[], registry?:GameRegistry, c
     throw new Error("Box score unavailable from all providers");
   }
   async function withStats(day:PerformanceDay):Promise<PerformanceDay> {
-    const games=new Map(day.games.map(g=>[g.id,g])), lines:ReturnType<typeof boxLines>=[], times=day.fetchedAt?[day.fetchedAt]:[];
+    const scoreboardTime = day.status === "ready" ? day.fetchedAt : null;
+    const games = new Map(day.games.map(game => [game.id, { ...game, clockFetchedAt: scoreboardTime }]));
+    const lines: ReturnType<typeof boxLines> = [], times = day.fetchedAt ? [day.fetchedAt] : [];
     let failures=0,partial=false,stale=day.status==="stale";
     const started=day.games.filter(g=>["live","final"].includes(g.state));
     for(const game of started) {
       try {
         const box=await boxscore(game.id,false), rows=boxLines(box);
-        games.set(game.id,box.game);lines.push(...rows);times.push(box.fetchedAt);stale ||= box.stale;
+        games.set(game.id, { ...box.game, clockFetchedAt: box.stale ? null : box.fetchedAt });
+        lines.push(...rows);times.push(box.fetchedAt);stale ||= box.stale;
         partial ||= box.teams.some(t=>t.players.some(p=>!p.didNotPlay&&Number.parseFloat(p.stats.minutes)>0&&!rows.some(r=>r.playerId===p.id)));
       } catch { failures++; }
     }

@@ -181,8 +181,15 @@ export function projectTeam(data: Snapshot, teamId: number, window: ForecastWind
         const slot = slots.indexOf(player.slot);
         if (slot < 0) return fail(`Today’s lineup slot could not be verified for ${player.name}.`);
         slots.splice(slot, 1);
-        const fresh = today?.status === "ready" && today.date === date && today.fetchedAt && Math.abs(now - Date.parse(today.fetchedAt)) < 90_000;
-        if (!fresh || !live || live.remainingFraction == null) return fail("Live game status unavailable.");
+        if (!live || today?.date !== date || today.status === "error") return fail("Live game status unavailable.");
+        // A final game has no remaining production, however old its clock is.
+        if (live.state === "final") continue;
+        const clockTime = live.clockFetchedAt === undefined
+          ? (today.status === "ready" ? today.fetchedAt : null)
+          : live.clockFetchedAt;
+        const freshClock = clockTime && Math.abs(now - Date.parse(clockTime)) < 90_000;
+        if (!freshClock || live.remainingFraction == null)
+          return fail("Live game status unavailable.");
         if (available && live.state === "scheduled" && live.remainingFraction === 1) {
           // Fantasy slots can lock at scheduled tip before the NBA game starts.
           lockedPregame.push(player.id);

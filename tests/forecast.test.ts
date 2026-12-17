@@ -61,7 +61,19 @@ test("current week adds actual totals and only remaining live production; starte
   assert.equal(p.issue,null);assert.equal(p.side.stats.PTS,110);assert.equal(p.games,0);assert.equal(p.liveGames,1);
   today.games[0].state="final";today.games[0].remainingFraction=0;
   assert.equal(projectTeam(d,1,schedule.windows[0],time,today).side.stats.PTS,100);
-  today.status="stale";
+  today.fetchedAt = new Date(time - 300_000).toISOString();
+  const afterFinal = projectTeam(d,1,schedule.windows[0],time,today);
+  assert.equal(afterFinal.issue, null);
+  assert.equal(afterFinal.side.stats.PTS, 100);
+  assert.equal(afterFinal.days[0].lockedSlots, 1);
+  today.games[0].state = "live";
+  today.games[0].remainingFraction = .5;
+  assert.ok(projectTeam(d,1,schedule.windows[0],time,today).issue);
+  // Another game's old box score can make the aggregate stale.
+  today.status = "stale";
+  today.games[0].clockFetchedAt = new Date(time).toISOString();
+  assert.equal(projectTeam(d,1,schedule.windows[0],time,today).side.stats.PTS, 110);
+  today.games[0].clockFetchedAt = null;
   assert.ok(projectTeam(d,1,schedule.windows[0],time,today).issue);
 });
 

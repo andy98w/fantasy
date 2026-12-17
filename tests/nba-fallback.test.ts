@@ -59,6 +59,7 @@ test("fallback rejects ambiguous fixtures and doesn't pass ESPN IDs to API-NBA",
 test("Today uses fallback boxes on ESPN schedules and keeps public game IDs aligned",async()=>{
   const provider=createNbaFallback([source("espn",{scoreboard:async()=>({...day,games:[espnGame]})}),source("nba",{scoreboard:async()=>day,boxscore:async()=>parsed().box})],undefined,()=>Date.parse(at));
   const result=await provider.today();assert.equal(result.boxscoreStatus,"ready");assert.equal(result.performances?.length,2);assert.equal(result.performances?.[0].gameId,espnGame.id);
+  assert.equal(result.games[0].clockFetchedAt, at);
 });
 test("malformed successful ESPN box scores fall back before daily stats are discarded",async()=>{
   const broken=parsed().box;

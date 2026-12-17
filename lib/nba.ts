@@ -10,6 +10,8 @@ export type NbaGame = {
   state: "scheduled" | "live" | "final" | "delayed" | "postponed" | "cancelled" | "suspended" | "unknown";
   detail: string;
   remainingFraction?: number | null;
+  // Timestamp of the source that supplied this clock. Null marks a stale source.
+  clockFetchedAt?: string | null;
   home: NbaTeam;
   away: NbaTeam;
 };

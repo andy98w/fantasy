@@ -26,7 +26,12 @@ test("all-play has one game against each other team and ties share ranks", () =>
   assert.equal(missing.length,0);
   assert.deepEqual(rows.map(r=>[r.team.id,r.rank,r.wins,r.losses,r.ties]),[[1,1,2,0,1],[3,1,2,0,1],[2,3,1,2,0],[4,4,0,3,0]]);
   for(const row of rows) assert.equal(row.wins+row.losses+row.ties,3);
+  const first = rows.find(r => r.team.id === 1)!;
+  assert.deepEqual(first.opponents.wins.map(r => [r.team.id, r.won, r.lost]), [[2,9,0],[4,9,0]]);
+  assert.deepEqual(first.opponents.ties.map(r => [r.team.id, r.won, r.lost, r.tied]), [[3,0,0,9]]);
+  assert.deepEqual(first.opponents.losses, []);
   matches[0].home.stats.TO=50;
+  assert.deepEqual(allPlay(teams,matches,1,["TO"]).rows.at(-1)!.opponents.losses.map(r => r.team.id), [2,3,4]);
   assert.equal(allPlay(teams,matches,1,["TO"]).rows.at(-1)!.team.id,1);
   assert.equal(allPlay(teams,matches,1,["PTS"]).rows[0].team.id,1);
   delete matches[0].home.stats.AST;

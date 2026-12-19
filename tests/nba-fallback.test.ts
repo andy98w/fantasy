@@ -123,7 +123,8 @@ test("missing game details try NBA without spending API-NBA quota; stale primary
   primary.stale=true;assert.equal((await provider.boxscore(espnGame.id)).stale,false);
 });
 
-test("future Cup placeholders do not discard known fixtures or become verified empty dates",async()=>{
+test("future Cup placeholders do not discard known fixtures or become verified empty dates",async t=>{
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(at) });
   const future={...raw,gameId:"0022601230",gameDateTimeUTC:"2026-12-18T01:00:00Z",gameStatus:1,gameStatusText:"TBD",
     homeTeam:{...raw.homeTeam,teamId:0,teamTricode:""},awayTeam:{...raw.awayTeam,teamId:0,teamTricode:""}};
   const payload={leagueSchedule:{seasonYear:"2026-27",gameDates:[{games:[raw,future]}]}};

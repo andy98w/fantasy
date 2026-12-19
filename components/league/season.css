@@ -40,16 +40,37 @@
 .what-if-team { width: 100%; cursor: pointer; }
 .what-if-team > svg { color: var(--gold); flex-shrink: 0; }
 .what-if-team[aria-expanded="false"] > svg { transform: rotate(-90deg); }
-.what-if-table td.what-if-detail { background: var(--surface-deep); text-align: left; white-space: normal; }
-.what-if-opponents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding: 6px 0; }
-.what-if-opponents h3 { margin: 0 0 8px; font-size: 14px; }
-.what-if-opponents small, .what-if-opponents p { color: var(--muted); font-weight: 400; }
-.what-if-opponents ul { list-style: none; margin: 0; padding: 0; }
-.what-if-opponents li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 5px 0; }
-.what-if-opponents li span { overflow-wrap: anywhere; }
-.what-if-opponents li b { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.what-if-opponents p { margin: 0; }
-@media (max-width: 650px) { .what-if-opponents { grid-template-columns: 1fr; gap: 16px; max-width: calc(100vw - 72px); } }
+.what-if-table .what-if-selected > td { background: var(--surface-raised); }
+.what-if-table .what-if-selected > td:first-child { box-shadow: inset 3px 0 var(--gold); }
+.what-if-team[aria-expanded="true"] strong { color: var(--gold); }
+.what-if-table tr > td.what-if-detail { background: var(--surface-deep); text-align: left; white-space: normal; padding: 4px 20px; }
+.what-if-group { --result: var(--teal); display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 18px; padding: 13px 0; }
+.what-if-losses { --result: var(--coral); }
+.what-if-ties { --result: var(--gold); }
+.what-if-group + .what-if-group { border-top: 1px solid var(--line-soft); }
+.what-if-group h3 { display: flex; align-items: center; align-self: start; gap: 8px; margin: 0; min-height: 40px; color: var(--result); font-size: 14px; }
+.what-if-count { min-width: 26px; text-align: center; font: 22px/1 var(--pixel); }
+.what-if-group ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr)); gap: 6px 10px; }
+.what-if-group li { display: grid; grid-template-columns: 26px minmax(0,1fr) auto; align-items: center; gap: 9px; padding: 7px 10px; background: var(--surface); }
+.what-if-group .avatar { width: 26px; height: 26px; box-shadow: none; }
+.what-if-name { font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; }
+.what-if-score { display: grid; justify-items: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.what-if-score b { font-size: 15px; color: var(--result); }
+.what-if-score small { color: var(--muted); font-size: 10px; }
+@media (max-width: 650px) {
+  .what-if-table { table-layout: fixed; }
+  .what-if-table th:first-child { width: 12%; }
+  .what-if-table th.identity-col { width: 39%; }
+  .what-if-table th:last-child { width: 17%; }
+  .what-if-table.data-table th, .what-if-table.data-table td { padding-inline: 4px; }
+  .what-if-table .table-sort-button { white-space: normal; }
+  .what-if-table .what-if-team { gap: 4px; }
+  .what-if-team .avatar { width: 24px; height: 24px; flex-shrink: 0; }
+  .what-if-team strong { overflow-wrap: anywhere; white-space: normal; }
+  .what-if-table tr > td.what-if-detail { padding-inline: 10px; }
+  .what-if-group { grid-template-columns: 1fr; gap: 6px; padding: 10px 0; }
+  .what-if-group h3 { min-height: 24px; }
+}
 @keyframes rival-enter-left { from { transform: translateX(-40px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 @keyframes rival-enter-right { from { transform: translateX(40px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 @keyframes vs-land { 0%,25% { transform: scale(1.6) rotate(-10deg); opacity: 0; } 65% { transform: scale(.92) rotate(2deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }

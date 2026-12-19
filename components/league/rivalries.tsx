@@ -24,7 +24,7 @@ function WhatIfTeamRow({ row }: { row: ReturnType<typeof allPlay>["rows"][number
   const [expanded, setExpanded] = useState(false);
   const detailId = `what-if-opponents-${row.team.id}`;
   return <>
-    <tr data-motion-key={row.team.id}>
+    <tr data-motion-key={row.team.id} className={expanded ? "what-if-selected" : undefined}>
       <td className="rank-cell"><MotionNumber>{`#${row.rank}`}</MotionNumber></td>
       <td className="identity-col"><button type="button" className="identity what-if-team" aria-expanded={expanded}
         aria-controls={expanded ? detailId : undefined} onClick={() => setExpanded(open => !open)}>
@@ -35,12 +35,16 @@ function WhatIfTeamRow({ row }: { row: ReturnType<typeof allPlay>["rows"][number
     </tr>
     {expanded && <tr data-motion-key={detailId}><td colSpan={6} className="what-if-detail">
       <div id={detailId} className="what-if-opponents" role="region" aria-label={`Opponent results for ${row.team.name}`}>
-        {(["wins", "losses", "ties"] as const).map(group => <section key={group}>
-          <h3>{{ wins: "Beating", losses: "Losing to", ties: "Tied with" }[group]} <small>{row[group]}</small></h3>
-          {row[group] ? <ul>{row.opponents[group].map(({ team, won, lost, tied }) =>
-            <li key={team.id}><span>{team.name}</span><b>{won}–{lost}{tied > 0 && <small> · {tied} tied</small>}</b></li>
-          )}</ul> : <p>None</p>}
-        </section>)}
+        {(["wins", "losses", "ties"] as const).filter(group => row[group] > 0).map(group =>
+          <section key={group} className={`what-if-group what-if-${group}`}>
+            <h3><span className="what-if-count">{row[group]}</span>{{ wins: "Beating", losses: "Losing to", ties: "Tied with" }[group]}</h3>
+            <ul>{row.opponents[group].map(({ team, won, lost, tied }) =>
+              <li key={team.id}>
+                <TeamAvatar team={team} /><span className="what-if-name">{team.name}</span>
+                <span className="what-if-score"><b>{won}–{lost}</b>{tied > 0 && <small>{tied} tied</small>}</span>
+              </li>
+            )}</ul>
+          </section>)}
       </div>
     </td></tr>}
   </>;

@@ -8,6 +8,7 @@ import { tradeEntries } from "@/lib/trade-battles";
 import { Select } from "../ui/select";
 import { Tabs, Empty, Panel } from "../ui/primitives";
 import { AnimatedRows, MotionNumber } from "../ui/motion";
+import { PixelIcon } from "../ui/pixel-icon";
 import { TeamAvatar } from "./avatars";
 import { teamOptions } from "./team-select";
 import { MatchupClash } from "./matchup-clash";
@@ -18,6 +19,31 @@ function WeekSelect({ matches, value, onChange }: { matches: Matchup[]; value: n
   const periods = [...new Set(matches.map(m => m.period))].sort((a, b) => b - a);
   return <Select label="Matchup week" value={String(value)} onChange={v => onChange(Number(v))}
     options={periods.map(period => ({ value: String(period), label: `Week ${period}${matches.some(m => m.period === period && m.result === "UNDECIDED") ? " · Live" : " · Final"}` }))} />;
+}
+function WhatIfTeamRow({ row }: { row: ReturnType<typeof allPlay>["rows"][number] }) {
+  const [expanded, setExpanded] = useState(false);
+  const detailId = `what-if-opponents-${row.team.id}`;
+  return <>
+    <tr data-motion-key={row.team.id}>
+      <td className="rank-cell"><MotionNumber>{`#${row.rank}`}</MotionNumber></td>
+      <td className="identity-col"><button type="button" className="identity what-if-team" aria-expanded={expanded}
+        aria-controls={expanded ? detailId : undefined} onClick={() => setExpanded(open => !open)}>
+        <PixelIcon name="chevron" size={12} /><TeamAvatar team={row.team} /><strong>{row.team.name}</strong>
+      </button></td>
+      <td><MotionNumber>{row.wins}</MotionNumber></td><td><MotionNumber>{row.losses}</MotionNumber></td>
+      <td><MotionNumber>{row.ties}</MotionNumber></td><td><MotionNumber>{row.categoryWins}</MotionNumber></td>
+    </tr>
+    {expanded && <tr data-motion-key={detailId}><td colSpan={6} className="what-if-detail">
+      <div id={detailId} className="what-if-opponents" role="region" aria-label={`Opponent results for ${row.team.name}`}>
+        {(["wins", "losses", "ties"] as const).map(group => <section key={group}>
+          <h3>{{ wins: "Beating", losses: "Losing to", ties: "Tied with" }[group]} <small>{row[group]}</small></h3>
+          {row[group] ? <ul>{row.opponents[group].map(({ team, won, lost, tied }) =>
+            <li key={team.id}><span>{team.name}</span><b>{won}–{lost}{tied > 0 && <small> · {tied} tied</small>}</b></li>
+          )}</ul> : <p>None</p>}
+        </section>)}
+      </div>
+    </td></tr>}
+  </>;
 }
 export function Rivalries({ data, mode }: { data: Snapshot; mode?: "duel" | "whatif" }) {
   const matches = useMemo(() => seasonMatchups(data), [data]);
@@ -77,10 +103,7 @@ export function Rivalries({ data, mode }: { data: Snapshot; mode?: "duel" | "wha
       <div className="category-switches" role="group" aria-label="Scoring categories">{CATEGORIES.map(category => <button key={category} type="button" aria-pressed={categories.includes(category)} disabled={categories.length === 1 && categories.includes(category)} onClick={() => setCategories(old => old.includes(category) ? old.filter(c => c !== category) : CATEGORIES.filter(c => c === category || old.includes(c)))}>{category}{!categories.includes(category) && <span aria-hidden="true"> ×</span>}</button>)}</div>
       {simulation.missing.length > 0 && <p className="history-warning">Missing weekly stats: {simulation.missing.map(t => t.name).join(", ")}</p>}
       <Panel><TableToolbar label="Search simulated standings" query={control.query} onQuery={control.setQuery} />{simulation.rows.length ? <div className="table-scroll"><StickyTable className="data-table what-if-table"><thead><tr>{[["rank", "Rank"], ["team", "Team"], ["wins", "Wins"], ["losses", "Losses"], ["ties", "Ties"], ["categoryWins", "Category wins"]].map(([key, label]) => <SortableHeader key={key} column={key} sort={control.sort} onSort={control.onSort} descending={!["rank", "team", "losses"].includes(key)} className={key === "team" ? "identity-col" : undefined}>{label}</SortableHeader>)}</tr></thead>
-        <AnimatedRows revision={`${selectedPeriod}:${categories.join()}:${simulation.rows.map(r => `${r.team.id}:${r.points}`).join()}`}>{control.rows.map(row => <tr key={row.team.id} data-motion-key={row.team.id}>
-          <td className="rank-cell"><MotionNumber>{`#${row.rank}`}</MotionNumber></td><td className="identity-col"><span className="identity"><TeamAvatar team={row.team} /><strong>{row.team.name}</strong></span></td>
-          <td><MotionNumber>{row.wins}</MotionNumber></td><td><MotionNumber>{row.losses}</MotionNumber></td><td><MotionNumber>{row.ties}</MotionNumber></td><td><MotionNumber>{row.categoryWins}</MotionNumber></td>
-        </tr>)}{!control.rows.length && <TableEmpty columns={6} />}</AnimatedRows></StickyTable></div> : <Empty>At least two teams need scored totals.</Empty>}</Panel>
+        <AnimatedRows revision={`${selectedPeriod}:${categories.join()}:${simulation.rows.map(r => `${r.team.id}:${r.points}`).join()}`}>{control.rows.map(row => <WhatIfTeamRow key={row.team.id} row={row} />)}{!control.rows.length && <TableEmpty columns={6} />}</AnimatedRows></StickyTable></div> : <Empty>At least two teams need scored totals.</Empty>}</Panel>
     </section>}
   </div>;
 }

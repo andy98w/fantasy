@@ -34,15 +34,17 @@ export function allPlay(teams: Team[], matches: Matchup[], period: number, categ
     return categories.length > 0 && stats && categories.every(c => stats[c] != null && Number.isFinite(stats[c]));
   });
   const rows = ready.map(team => {
-    let wins = 0, losses = 0, ties = 0, categoryWins = 0;
+    type Opponent = { team: Team; won: number; lost: number; tied: number };
+    const opponents: Record<"wins" | "losses" | "ties", Opponent[]> = { wins: [], losses: [], ties: [] };
+    let categoryWins = 0;
     for (const other of ready) if (other.id !== team.id) {
       const score = compareCategories(sides.get(team.id)!.stats, sides.get(other.id)!.stats, categories);
       categoryWins += score.home;
-      if (score.home > score.away) wins++;
-      else if (score.home < score.away) losses++;
-      else ties++;
+      const group = score.home > score.away ? "wins" : score.home < score.away ? "losses" : "ties";
+      opponents[group].push({ team: other, won: score.home, lost: score.away, tied: score.ties });
     }
-    return { team, wins, losses, ties, categoryWins, points: wins + ties / 2, games: ready.length - 1, rank: 0 };
+    const wins = opponents.wins.length, losses = opponents.losses.length, ties = opponents.ties.length;
+    return { team, opponents, wins, losses, ties, categoryWins, points: wins + ties / 2, games: ready.length - 1, rank: 0 };
   }).sort((a, b) => b.points - a.points || a.team.id - b.team.id);
   rows.forEach((row, i) => { row.rank = i && row.points === rows[i - 1].points ? rows[i - 1].rank : i + 1; });
   return { rows: ready.length > 1 ? rows : [], missing: teams.filter(t => !ready.includes(t)) };

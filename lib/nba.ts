@@ -50,6 +50,7 @@ export const nbaAbbrev = (value: string) => aliases[value.toUpperCase()] ?? valu
 
 const statusSchema = z.object({
   period: z.number().optional(), clock: z.number().optional(),
+  displayClock: z.string().optional(),
   type: z.object({ name: z.string(), state: z.string(), completed: z.boolean().optional(), shortDetail: z.string().optional() }),
 });
 const competitorSchema = z.object({
@@ -61,6 +62,14 @@ const feedSchema = z.object({ events: z.array(z.object({
   id: z.string(), date: z.string(),
   competitions: z.array(z.object({ date: z.string().optional(), status: statusSchema, competitors: z.array(competitorSchema) })).min(1),
 })) });
+
+// ESPN summaries omit numeric clock, but provide M:SS or fractional seconds.
+function displayClockSeconds(value: string | undefined): number | null {
+  if (!value) return null;
+  const minutes = /^(\d{1,2}):([0-5]\d(?:\.\d+)?)$/.exec(value);
+  if (minutes) return Number(minutes[1]) * 60 + Number(minutes[2]);
+  return /^[0-5]?\d(?:\.\d+)?$/.test(value) ? Number(value) : null;
+}
 
 export function normalizeScoreboard(payload: unknown, date: string): NbaGame[] {
   const feed = feedSchema.parse(payload);
@@ -85,9 +94,10 @@ export function normalizeScoreboard(payload: unknown, date: string): NbaGame[] {
         score: ["live", "final", "suspended"].includes(state) && Number.isFinite(number) && number >= 0 ? number : null,
       };
     };
-    const { period, clock } = competition.status;
+    const { period, displayClock } = competition.status;
+    const clock = competition.status.clock ?? displayClockSeconds(displayClock);
     const remainingFraction = state === "final" ? 0 : state === "scheduled" ? 1 :
-      state === "live" && period != null && period >= 1 && clock != null && clock >= 0 && clock <= (period > 4 ? 300 : 720)
+      state === "live" && period != null && Number.isInteger(period) && period >= 1 && clock != null && clock >= 0 && clock <= (period > 4 ? 300 : 720)
         ? Math.min(1, (Math.max(0, 4 - period) * 720 + clock) / 2880) : null;
     return [{ remainingFraction, id: event.id, startsAt: start.toISOString(), state, detail: type.shortDetail ?? "", home: side("home"), away: side("away") }];
   });

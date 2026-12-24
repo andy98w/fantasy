@@ -6,6 +6,7 @@ import { snapshotSchema, type Player, type ForecastSchedule } from "../lib/schem
 import { dailyLineup, projectTeam, previewRosterForecast, scheduledOpponent, forecastScore, tradeProduction, projectionSummary } from "../lib/forecast";
 import { Forecast } from "../components/league/forecast";
 import { normalizeScoreboard, type TodayData } from "../lib/nba";
+import { normalizeGameBoxscore } from "../lib/game-boxscore";
 import demo from "../lib/demo.json";
 import board from "./fixtures/nba-scoreboard.json";
 const base = snapshotSchema.parse(demo);
@@ -98,7 +99,32 @@ test("live clock yields remaining regulation fraction and never invents unknown 
   const status=payload.events[0].competitions[0].status as unknown as Record<string,unknown>;
   status.type={name:"STATUS_IN_PROGRESS",state:"in",completed:false};status.period=3;status.clock=360;
   const g=normalizeScoreboard(payload,"2026-10-29")[0];assert.equal(g.remainingFraction,.375);
-  delete status.clock;assert.equal(normalizeScoreboard(payload,"2026-10-29")[0].remainingFraction,null);
+  delete status.clock;delete status.displayClock;
+  assert.equal(normalizeScoreboard(payload,"2026-10-29")[0].remainingFraction,null);
+});
+
+test("ESPN summary display clocks keep current-week forecasts available", () => {
+  const d = snapshot([player(1)]);
+  const time = Date.parse("2026-10-30T02:00:00Z"), fetchedAt = new Date(time).toISOString();
+  d.syncedAt = fetchedAt;
+  d.matchups = [{ id: 1, period: 2, result: "UNDECIDED",
+    home: { teamId: 1, wins: 0, ties: 0, stats: { ...stats, PTS: 100 }, performers: [], performanceComplete: false },
+    away: { teamId: 2, wins: 0, ties: 0, stats, performers: [], performanceComplete: false } }];
+  const competition = structuredClone(board.events[0].competitions[0]);
+  const status = competition.status as unknown as Record<string, unknown>;
+  delete status.clock;
+  status.period = 4; status.displayClock = "2:37";
+  status.type = { name: "STATUS_IN_PROGRESS", state: "in", completed: false, shortDetail: "2:37 - 4th" };
+  const box = normalizeGameBoxscore({ header: { id: "1", competitions: [competition] } }, "1", fetchedAt);
+  const today: TodayData = { date: "2026-10-29", fetchedAt, status: "ready",
+    games: [{ ...box.game, clockFetchedAt: box.fetchedAt }] };
+  const projection = projectTeam(d, 1, schedule.windows[0], time, today);
+  assert.equal(projection.issue, null);
+  assert.equal(projection.liveGames, 1);
+  assert.equal(projection.side.stats.PTS, 101.1);
+  assert.equal(box.game.remainingFraction, 157 / 2880);
+  today.games[0].clockFetchedAt = new Date(time - 120_000).toISOString();
+  assert.equal(projectTeam(d, 1, schedule.windows[0], time, today).issue, "Live game status unavailable.");
 });
 
 test("forecast page labels projections and uses one collapsed assumptions section", () => {

@@ -63,6 +63,32 @@ test("invalid scoreboard data is an error rather than a no-games result", () => 
   assert.deepEqual(normalizeScoreboard({ events: [] }, date), []);
 });
 
+test("display clocks support regulation, fractional seconds and overtime without inventing time", () => {
+  const cases: { period: number; displayClock?: string; clock?: number; expected: number | null }[] = [
+    { period: 3, displayClock: "6:00", expected: .375 },
+    { period: 4, displayClock: "2:37", expected: 157 / 2880 },
+    { period: 4, displayClock: "0:02.7", expected: 2.7 / 2880 },
+    { period: 4, displayClock: "2.7", expected: 2.7 / 2880 },
+    { period: 4, displayClock: "0.0", expected: 0 },
+    { period: 5, displayClock: "5:00", expected: 300 / 2880 },
+    { period: 6, displayClock: "0:30", expected: 30 / 2880 },
+    { period: 3, clock: 360, displayClock: "5:59", expected: .375 },
+    { period: 4, expected: null },
+    ...["", " ", "Halftime", "2:60", "2:3", "-1:00", "13:00", "2.7 seconds"].map(displayClock => ({ period: 4, displayClock, expected: null })),
+    { period: 5, displayClock: "5:01", expected: null },
+    { period: 0, displayClock: "12:00", expected: null },
+    { period: 3.5, displayClock: "6:00", expected: null },
+  ];
+  for (const row of cases) {
+    const payload = structuredClone(fixture);
+    const status = payload.events[0].competitions[0].status as unknown as Record<string, unknown>;
+    delete status.clock; delete status.displayClock;
+    Object.assign(status, { period: row.period, clock: row.clock, displayClock: row.displayClock,
+      type: { name: "STATUS_IN_PROGRESS", state: "in", completed: false } });
+    assert.equal(normalizeScoreboard(payload, date)[0].remainingFraction, row.expected, JSON.stringify(row));
+  }
+});
+
 test("today candidates require league availability and a scheduled NBA team", () => {
   const players = [player(1), player(3, { availability: "WAIVERS", status: "OUT" }), player(2, { teamId: 5 }),
     player(4, { availability: "UNKNOWN" }), player(5, { nbaTeam: "BOS" }), player(6, { nbaTeam: "NO", zTotal: null, power: null })];

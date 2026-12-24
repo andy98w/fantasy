@@ -1,7 +1,7 @@
 // Node 22+: list tools, or call one with a JSON arguments object.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-const url = process.env.MCP_SERVER_URL ?? 'https://web-production-8d109.up.railway.app/mcp';
+const url = process.env.MCP_SERVER_URL ?? 'https://fantasy.andy-wu.com/mcp';
 const client = new Client({ name: 'fantasy-example-agent', version: '1.0.0' });
 try {
   await client.connect(new StreamableHTTPClientTransport(new URL(url)));

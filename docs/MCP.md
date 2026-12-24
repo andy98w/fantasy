@@ -4,7 +4,7 @@ The dashboard also exposes a read-only Model Context Protocol server. It shares 
 
 | Setting | Value |
 | --- | --- |
-| Hosted URL | `https://web-production-8d109.up.railway.app/mcp` |
+| Hosted URL | `https://fantasy.andy-wu.com/mcp` |
 | Local URL | `http://127.0.0.1:3000/mcp` |
 | Transport | Streamable HTTP (stateless JSON responses) |
 | Authentication | None; the same league information is already public on the dashboard |
@@ -49,7 +49,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 
 const client = new Client({ name: 'my-fantasy-agent', version: '1.0.0' });
 await client.connect(new StreamableHTTPClientTransport(
-  new URL('https://web-production-8d109.up.railway.app/mcp')
+  new URL('https://fantasy.andy-wu.com/mcp')
 ));
 try {
   const { tools } = await client.listTools();

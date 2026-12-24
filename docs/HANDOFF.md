@@ -6,9 +6,9 @@ Updated November 6, 2026 (Pacific/Honolulu). This is the starting point for a ne
 
 - Repository: https://github.com/andy98w/fantasy
 - Local checkout: `/Users/andywu/Documents/Codex/2026-10-29/new-x20/outputs/fantasy`
-- Live website: https://web-production-8d109.up.railway.app/
+- Live website: https://fantasy.andy-wu.com/
 - Local website: http://127.0.0.1:3000
-- Hosted MCP: https://web-production-8d109.up.railway.app/mcp
+- Hosted MCP: https://fantasy.andy-wu.com/mcp
 - League: `1834203755`, season `2027` (2026–27), name Monke, 12 teams, H2H most categories.
 - Current follow-up: preserve dated forecast lineups separately from current ownership after adds, drops and trades. Use `git log -1` and exact-commit CI/deployment checks for release state.
 - Previous application release: `006a4de5122e834e472dbd69d43713de6b4ea7ec` — bounded team Power /9.

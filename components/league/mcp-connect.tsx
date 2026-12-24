@@ -7,7 +7,7 @@ import { Panel, Tabs } from "../ui/primitives";
 import { Select } from "../ui/select";
 
 // Cloud chat clients cannot reach the viewer's localhost, even on the local dashboard.
-const endpoint = "https://web-production-8d109.up.railway.app/mcp";
+const endpoint = "https://fantasy.andy-wu.com/mcp";
 const apps = [
   { value: "chatgpt", label: "ChatGPT" },
   { value: "claude", label: "Claude" },

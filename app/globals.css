@@ -1649,6 +1649,14 @@ button.today-game { width: 100%; text-align: left; color: var(--text); }
 
 .player-recent-games { margin: 20px 0; border-block: 1px solid var(--line); padding-bottom: 8px; }
 .player-recent-games h3 { padding: 16px 24px; margin: 0; }
+.player-recent-games > .table-scroll {
+  max-width: 100%;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) var(--surface-deep);
+}
+.player-recent-games > .table-scroll::-webkit-scrollbar { display: block; height: 10px; }
+.player-recent-games > .table-scroll::-webkit-scrollbar-track { background: var(--surface-deep); }
+.player-recent-games > .table-scroll::-webkit-scrollbar-thumb { background: var(--muted); }
 .player-games-table { font-variant-numeric: tabular-nums; }
 .player-games-table th, .player-games-table td { padding: 10px; text-align: right; white-space: nowrap; }
 .player-games-table tbody td { font-size: 13px; }
@@ -1658,7 +1666,7 @@ button.today-game { width: 100%; text-align: left; color: var(--text); }
 .player-games-table button { display: grid; gap: 3px; text-align: left; color: var(--text); min-width: 62px; font: 13px var(--body); }
 .player-games-table button span { color: var(--muted); font-size: 11px; }
 .player-games-table button strong { font-weight: 500; }
-.player-profile-dialog { width: min(820px, calc(100vw - 32px)); }
+.player-profile-dialog { width: min(1240px, calc(100vw - 32px)); }
 .player-profile-dialog > .dialog-topline { position: sticky; top: 0; z-index: 3; }
 .player-recent-games h3 { font: 500 22px var(--pixel); }
 .player-games-table th button { display: grid; justify-content: start; }

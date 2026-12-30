@@ -19,6 +19,7 @@ from .logos import cache_team_logos
 from .trades import fetch_trades
 from .activity import load_activity
 from .history import fetch_history, previous_history
+from .team_history import enrich_team_history
 from .power_history import add_power_history
 from .retention import retention_days, prune_snapshots
 from .daily_calibration import load_calibration
@@ -101,6 +102,11 @@ def run(args):
                     transactions, activity_error = load_activity(client, previous, league_id, season)
                     snapshot=normalize(raw,league_id,season,team_id)
                     snapshot['recapRosters'] = load_recap_rosters(client, snapshot, raw, previous)
+                    snapshot['matchupHistory'] = history
+                    try:
+                        enrich_team_history(client, snapshot, raw, previous)
+                    except Exception:
+                        print('Optional team history deferred until next sync.', file=sys.stderr)
                 add_power_history(snapshot, previous)
                 try:
                     snapshot['dailyCalibration'] = load_calibration(snapshot, path.parent / 'daily-calibration-cache.json')
@@ -114,7 +120,6 @@ def run(args):
                 if snapshot['dailyCalibration'] is None:
                     # Optional analytics must never prevent fresh roster/score imports.
                     snapshot['warnings'].append('Daily performance calibration unavailable; worst-performance rankings withheld.')
-                snapshot['matchupHistory']=history
                 snapshot['historySyncError']=history_error
                 snapshot['trades']=trades
                 snapshot['tradeSyncError']=trade_error

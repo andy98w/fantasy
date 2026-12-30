@@ -46,11 +46,11 @@ export function normalizeBoxscore(payload: unknown, game: NbaGame): DailyLine[] 
 const required = ["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "FGM", "FGA", "FTM", "FTA"];
 const complete = (stats: Record<string, number | null>) => required.every(k => typeof stats[k] === "number" && Number.isFinite(stats[k]) && stats[k]! >= 0);
 
-export function dailyPerformers(data: Pick<Snapshot, "players" | "model" | "dailyCalibration">, lines: DailyLine[], games: NbaGame[]) {
+export function performanceModel(data: Pick<Snapshot, "players" | "model">) {
   const pool = data.players.filter(p => data.model.poolIds.includes(p.id) && p.gamesPlayed >= data.model.minimumGames && complete(p.stats));
-  if (pool.length < 2) return [];
+  if (pool.length < 2) return null;
   const fgVolume = pool.reduce((s,p) => s + p.stats.FGA!, 0), ftVolume = pool.reduce((s,p) => s + p.stats.FTA!, 0);
-  if (!fgVolume || !ftVolume) return [];
+  if (!fgVolume || !ftVolume) return null;
   const fg = pool.reduce((s,p) => s + p.stats.FGM!, 0) / fgVolume;
   const ft = pool.reduce((s,p) => s + p.stats.FTM!, 0) / ftVolume;
   const vector = (s: Player["stats"], cat: string) => cat === "FG%" ? s.FGM! - fg * s.FGA! : cat === "FT%" ? s.FTM! - ft * s.FTA! : s[cat]!;
@@ -61,6 +61,13 @@ export function dailyPerformers(data: Pick<Snapshot, "players" | "model" | "dail
   const contributions = (s: Player["stats"]) => Object.fromEntries(distributions.map(({cat, mean, sd}) => [cat,
     (sd > 1e-12 ? (vector(s, cat)-mean)/sd : 0) * (cat === "TO" ? -1 : 1)]));
   const score = (values: Record<string, number>) => Object.values(values).reduce((a, b) => a + b, 0);
+  return { contributions, score, complete };
+}
+
+export function dailyPerformers(data: Pick<Snapshot, "players" | "model" | "dailyCalibration">, lines: DailyLine[], games: NbaGame[]) {
+  const model = performanceModel(data);
+  if (!model) return [];
+  const { contributions, score } = model;
   return lines.flatMap(line => {
     const player = data.players.find(p => p.id === line.playerId);
     const game = games.find(g => g.id === line.gameId);

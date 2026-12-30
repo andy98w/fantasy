@@ -149,6 +149,11 @@ export const snapshotSchema = z.object({
     scoredAt: z.iso.datetime({ offset: true }), source: z.enum(["ESPN final NBA box scores", "API-NBA final NBA game statistics", "NBA.com final NBA game statistics"]),
   }).nullable().optional(),
   matchupHistory: z.array(matchupSchema).default([]),
+  teamDaysIncomplete: z.boolean().optional(),
+  teamDays: z.array(z.object({
+    date: z.iso.date(), period: numeric,
+    teams: z.array(z.object({ teamId: numeric, playerIds: z.array(numeric), stats })),
+  })).optional().catch(undefined),
   historySyncError: z.string().nullable().default(null),
   news: z.array(
     z.object({

@@ -38,3 +38,15 @@
   .archive-result > small { font-size: 10px; }
   .archive-match-summary > .archive-expand { position: absolute; right: 12px; bottom: 4px; }
 }
+.archive-match .matchup-players { background: var(--surface); }
+.archive-match .matchup-players .history-warning { margin-bottom: 12px; }
+.archive-match .table-scroll { max-height: 65vh; scrollbar-width: thin; scrollbar-color: var(--muted) var(--surface-deep); }
+.archive-match .table-scroll::-webkit-scrollbar { display: block; height: 9px; width: 9px; }
+.archive-match .table-scroll::-webkit-scrollbar-thumb { background: var(--muted); }
+.archive-match .weekly-players-table :is(th, td) { padding-inline: 10px; }
+.archive-match .weekly-players-table .identity-col { position: sticky; left: 0; z-index: 1; }
+@media (max-width: 650px) {
+  .archive-match .weekly-players-table .identity strong { display: block; width: 90px; white-space: normal; overflow-wrap: anywhere; }
+}
+.archive-matches, .archive-match, .archive-match-detail { min-width: 0; }
+.matchup-archive { grid-template-columns: minmax(0, 1fr); }

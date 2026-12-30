@@ -1,24 +1,28 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Snapshot } from "@/lib/schema";
+import type { Player, Snapshot } from "@/lib/schema";
 import { archiveScore, matchupArchive, type ArchiveMatchup } from "@/lib/matchup-archive";
 import { Button, Empty } from "../ui/primitives";
 import { Select } from "../ui/select";
 import { TeamAvatar } from "./avatars";
 import { CategoryComparison } from "./category-comparison";
+import { MatchupPlayers } from "./matchup-players";
 import { MatchupClash } from "./matchup-clash";
 
 const dayLabel = (date: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
 
-function ArchiveResult({ entry, data }: { entry: ArchiveMatchup; data: Snapshot }) {
+type ArchiveProps = { data: Snapshot; onPlayer?: (player: Player) => void };
+
+function ArchiveResult({ entry, data, onPlayer }: ArchiveProps & { entry: ArchiveMatchup }) {
+  const [opened, setOpened] = useState(false);
   const home = data.teams.find(team => team.id === entry.homeId), away = data.teams.find(team => team.id === entry.awayId);
   const homeName = home?.name ?? `Team ${entry.homeId}`, awayName = away?.name ?? `Team ${entry.awayId}`;
   const score = archiveScore(entry), match = entry.match;
   const final = entry.state === "Final";
   const homeWon = final && match?.result === "HOME", awayWon = final && match?.result === "AWAY";
   const outcome = (won: boolean) => final ? match?.result === "TIE" ? "Tied" : won ? "Won" : "Lost" : "";
-  return <details className="archive-match" aria-label={`${homeName} versus ${awayName}`}>
+  return <details onToggle={event => setOpened(event.currentTarget.open)} className="archive-match" aria-label={`${homeName} versus ${awayName}`}>
     <summary className="archive-match-summary">
       <MatchupClash home={score.categoryTotals ? Number(score.home) : null} away={score.categoryTotals ? Number(score.away) : null} finished compact />
       <span className={`archive-team home ${homeWon ? "archive-winner" : ""}`}>
@@ -44,12 +48,15 @@ function ArchiveResult({ entry, data }: { entry: ArchiveMatchup; data: Snapshot 
           : <>
             {!score.categoryTotals && <p className="history-warning">Some category totals are unavailable; the full category score cannot be calculated.</p>}
             <CategoryComparison home={match.home} away={match.away} homeName={homeName} awayName={awayName} finished={final} />
+            {opened && <MatchupPlayers archive matchup={match} players={data.players}
+              teams={data.teams.filter(t => t.id === entry.homeId || t.id === entry.awayId)}
+              onPlayer={onPlayer ?? (() => {})} />}
           </>}
     </div>
   </details>;
 }
 
-export function MatchupArchive({ data }: { data: Snapshot }) {
+export function MatchupArchive({ data, onPlayer }: ArchiveProps) {
   const archive = useMemo(() => matchupArchive(data), [data]);
   const [selected, setSelected] = useState<number | null>(null);
   const period = selected !== null && archive.periods.includes(selected) ? selected : data.league.matchupPeriod;
@@ -70,7 +77,7 @@ export function MatchupArchive({ data }: { data: Snapshot }) {
       <span className="records-period">{window ? `${dayLabel(window.start)}–${dayLabel(window.end)}` : `Week ${period}`}</span>
     </div>
     {known > 0 && known < expected && <p className="history-warning">{known} of {expected} matchups available. The remaining matchups have not been imported.</p>}
-    {entries.length ? <div className="archive-matches" key={period}>{entries.map(entry => <ArchiveResult key={entry.key} entry={entry} data={data} />)}</div>
+    {entries.length ? <div className="archive-matches" key={period}>{entries.map(entry => <ArchiveResult key={entry.key} entry={entry} data={data} onPlayer={onPlayer} />)}</div>
       : <Empty>No matchups have been imported for Week {period}.</Empty>}
   </section>;
 }

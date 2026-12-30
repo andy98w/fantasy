@@ -26,6 +26,7 @@ import { TradeHub } from "./league/trade-hub";
 import { McpConnect } from "./league/mcp-connect";
 import { Connection } from "./league/connection";
 import type { RecapRoster } from "@/lib/recap-roster";
+import { TeamPerformance } from "./league/team-performance";
 import { DailyPerformers } from "./league/daily-performers";
 import { Today } from "./league/today";
 import { nbaAbbrev, type TodayData } from "@/lib/nba";
@@ -258,6 +259,7 @@ export default function Dashboard({
             <div className="league-main">
               <MatchupGrid matchups={data.matchups} teams={data.teams} period={data.league.matchupPeriod} fetchedAt={data.matchupSyncedAt ?? data.syncedAt}
                 onMatchup={(id) => go("matchup", { matchupId: id })} />
+              <TeamPerformance data={data} today={today} recap={recapRoster} />
               <DailyPerformers data={data} today={today} onPlayer={(player) => setSelectedId(player.id)} />
             </div>
             <aside className="league-sidebar" aria-label="League news and today's games">
@@ -383,7 +385,7 @@ export default function Dashboard({
         {view === "simulate" && <Simulate players={data.players} onPlayer={player => setSelectedId(player.id)} />}
         {view === "analysis" && <AnalysisExplorer data={data} today={today} />}
         {view === "forecast" && <Forecast data={data} today={today} />}
-        {view === "records" && <Records data={data} onTeam={openTeam} />}
+        {view === "records" && <Records data={data} onTeam={openTeam} onPlayer={player => setSelectedId(player.id)} />}
         {view === "mcp" && <McpConnect teams={data.teams} />}
         {view === "connection" && (
           <Connection data={data} syncFailure={syncFailure} />

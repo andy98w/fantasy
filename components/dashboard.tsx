@@ -259,8 +259,8 @@ export default function Dashboard({
             <div className="league-main">
               <MatchupGrid matchups={data.matchups} teams={data.teams} period={data.league.matchupPeriod} fetchedAt={data.matchupSyncedAt ?? data.syncedAt}
                 onMatchup={(id) => go("matchup", { matchupId: id })} />
-              <TeamPerformance data={data} today={today} recap={recapRoster} />
               <DailyPerformers data={data} today={today} onPlayer={(player) => setSelectedId(player.id)} />
+              <TeamPerformance data={data} today={today} recap={recapRoster} />
             </div>
             <aside className="league-sidebar" aria-label="League news and today's games">
               <Panel title="Roster news"><NewsFeed items={news} limit={6} /></Panel>
